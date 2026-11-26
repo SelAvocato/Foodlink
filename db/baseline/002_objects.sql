@@ -157,6 +157,7 @@ RETURNS jsonb LANGUAGE sql STABLE AS $$
       'prepared_at', sc.prepared_at, 'consume_by_at', sc.consume_by_at,
       'storage_condition', sc.storage_condition,
       'storage_temperature_c', sc.storage_temperature_c,
+      'storage_other_text', sc.storage_other_text,
       'packaging_intact', sc.packaging_intact,
       'allergens_confirmed', sc.allergens_confirmed,
       'completed_at', sc.completed_at

@@ -48,7 +48,7 @@ CREATE TYPE screening_verdict  AS ENUM ('PASS', 'FLAG', 'REVIEW');
 CREATE TYPE incident_status    AS ENUM ('OPEN', 'UNDER_REVIEW', 'RESOLVED', 'DISMISSED');
 CREATE TYPE document_status    AS ENUM ('PENDING', 'APPROVED', 'REJECTED');
 -- B8: storage condition (cooked meals). ASSUMED values: confirm with the team.
-CREATE TYPE storage_condition  AS ENUM ('ROOM_TEMPERATURE', 'HOT_HELD', 'REFRIGERATED', 'FROZEN');
+CREATE TYPE storage_condition  AS ENUM ('ROOM_TEMPERATURE', 'HOT_HELD', 'REFRIGERATED', 'FROZEN', 'OTHER');
 -- B10
 CREATE TYPE image_role         AS ENUM ('FOOD_PHOTO', 'PICKUP_PHOTO', 'HANDOVER_PROOF');
 CREATE TYPE pickup_decision    AS ENUM ('ACCEPTED', 'REJECTED');
@@ -321,14 +321,21 @@ CREATE TABLE donation_safety_checklists (
   donation_id                  uuid PRIMARY KEY REFERENCES donations(id) ON DELETE CASCADE,
   prepared_at                  timestamptz,           -- cooked meals and bakery only
   consume_by_at                timestamptz,
-  storage_condition            storage_condition,     -- cooked meals only
+  storage_condition            storage_condition,     -- cooked meals and sealed food
   storage_temperature_c        numeric(5,2) CHECK (storage_temperature_c IS NULL OR storage_temperature_c BETWEEN -50 AND 100),
+  storage_other_text           text,                  -- typed description when storage_condition is OTHER
   packaging_intact             boolean,
   allergens_confirmed          boolean,               -- B9: donor confirmed allergens are declared (true even when there are none)
   not_customer_plate_leftovers boolean,
   completed_at                 timestamptz,
   created_at                   timestamptz NOT NULL DEFAULT now(),
   updated_at                   timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT checklist_storage_other_text CHECK (
+    CASE WHEN storage_condition = 'OTHER'
+         THEN storage_other_text IS NOT NULL AND char_length(btrim(storage_other_text)) BETWEEN 1 AND 120
+         ELSE storage_other_text IS NULL
+    END
+  ),
   CONSTRAINT checklist_consume_after_prepared CHECK (
     prepared_at IS NULL OR consume_by_at IS NULL OR consume_by_at > prepared_at
   ),
