@@ -90,6 +90,7 @@ export const STORAGE_LABELS: Record<StorageCondition, string> = {
   [StorageCondition.HOT_HELD]: "Hot-held",
   [StorageCondition.REFRIGERATED]: "Refrigerated",
   [StorageCondition.FROZEN]: "Frozen",
+  [StorageCondition.OTHER]: "Other",
 };
 
 const SHORT_MONTHS = [

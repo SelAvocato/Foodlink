@@ -32,6 +32,7 @@ export const StorageCondition = {
   HOT_HELD: "HOT_HELD",
   REFRIGERATED: "REFRIGERATED",
   FROZEN: "FROZEN",
+  OTHER: "OTHER",
 } as const;
 export type StorageCondition = (typeof StorageCondition)[keyof typeof StorageCondition];
 

@@ -294,6 +294,7 @@ const STORAGE_LABELS: Record<StorageCondition, string> = {
   [StorageCondition.HOT_HELD]: "Hot-held",
   [StorageCondition.REFRIGERATED]: "Refrigerated",
   [StorageCondition.FROZEN]: "Frozen",
+  [StorageCondition.OTHER]: "Other",
 };
 
 /** A known condition reads as a label; an unknown value is shown exactly as it came. */
