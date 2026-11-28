@@ -16,6 +16,11 @@ export const saveChecklistSchema = z.strictObject({
   preparedAt: isoDateTime,
   consumeByAt: isoDateTime,
   storageCondition: z.enum(StorageCondition).optional(),
+  storageOtherText: z
+    .string()
+    .trim()
+    .max(120, "Describe the storage condition (up to 120 characters).")
+    .optional(),
   storageTemperatureC: z
     .number()
     .min(-50, "Enter a temperature between -50 and 100")

@@ -15,6 +15,7 @@ export type PostingDonation = {
   pickupEnd: Date | null;
   requiresPreparedTime: boolean;
   requiresStorageInfo: boolean;
+  categoryCode: string;
   checklist: PostingChecklist | null;
   hasActiveFoodPhoto: boolean;
 };
@@ -73,6 +74,7 @@ export async function postDonation(
   const flags: ChecklistFlags = {
     requiresPreparedTime: donation.requiresPreparedTime,
     requiresStorageInfo: donation.requiresStorageInfo,
+    categoryCode: donation.categoryCode,
   };
   // A missing checklist is evaluated as blank, so missing lists everything the
   // category needs (the same read getChecklist does).
