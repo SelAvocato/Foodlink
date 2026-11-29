@@ -81,9 +81,11 @@ export function ChecklistStep({
   const [storageOtherError, setStorageOtherError] = useState<string | null>(null);
   const flags = { requiresPreparedTime, requiresStorageInfo, categoryCode };
   const showsStorage = showsStorageFields(flags);
-  const temperatureLabel = storageTemperatureRequired(flags)
-    ? "Temperature °C (cooked meals)"
-    : "Temperature °C (optional)";
+  const temperatureLabel = !showsStorage
+    ? "Temperature °C"
+    : storageTemperatureRequired(flags)
+      ? "Temperature °C (cooked meals)"
+      : "Temperature °C (optional)";
   // Bumped when a load starts over: an answer that began earlier is stale.
   const loadRunRef = useRef(0);
 
