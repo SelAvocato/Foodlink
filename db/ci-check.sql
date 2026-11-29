@@ -58,8 +58,8 @@ BEGIN
   FROM pg_constraint c
   JOIN pg_namespace n ON n.oid = c.connamespace
   WHERE n.nspname = 'public' AND c.contype = 'c';
-  IF actual <> 72 THEN
-    RAISE EXCEPTION 'check_constraints: expected 72, got %', actual;
+  IF actual <> 73 THEN
+    RAISE EXCEPTION 'check_constraints: expected 73, got %', actual;
   END IF;
 
   SELECT count(*) INTO actual
