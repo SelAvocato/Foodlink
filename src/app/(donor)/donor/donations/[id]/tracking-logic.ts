@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { DonationStatus, StorageCondition } from "@/contracts/enums";
+import { DonationStatus } from "@/contracts/enums";
+import { describeStorageCondition } from "@/lib/storage-condition";
 import type { TimelineStep } from "@/components/shared/timeline";
 import type { Tone } from "@/components/shared/tones";
 import { formatDateTime } from "@/app/(donor)/donor/donate/review-logic";
@@ -32,6 +33,7 @@ const safetyChecklistSchema = z.looseObject({
   prepared_at: z.string().nullable(),
   consume_by_at: z.string().nullable(),
   storage_condition: z.string().nullable(),
+  storage_other_text: z.string().nullish(),
   storage_temperature_c: z.number().nullable(),
   packaging_intact: z.boolean().nullable(),
   completed_at: z.string().nullable(),
@@ -289,19 +291,6 @@ export function volunteerText(volunteer: TrackingReport["volunteer"]): string[] 
   return lines;
 }
 
-const STORAGE_LABELS: Record<StorageCondition, string> = {
-  [StorageCondition.ROOM_TEMPERATURE]: "Room temperature",
-  [StorageCondition.HOT_HELD]: "Hot-held",
-  [StorageCondition.REFRIGERATED]: "Refrigerated",
-  [StorageCondition.FROZEN]: "Frozen",
-  [StorageCondition.OTHER]: "Other",
-};
-
-/** A known condition reads as a label; an unknown value is shown exactly as it came. */
-function storageLabel(value: string): string {
-  return (STORAGE_LABELS as Record<string, string>)[value] ?? value;
-}
-
 /** The food and safety lines: portions and category, then the checklist answers. */
 export function foodSafetyLines(report: TrackingReport, timeZone?: string): string[] {
   const lines: string[] = [];
@@ -326,7 +315,10 @@ export function foodSafetyLines(report: TrackingReport, timeZone?: string): stri
       if (consumeBy !== null) lines.push(`Consume by: ${consumeBy}`);
     }
     if (checklist.storage_condition !== null) {
-      const condition = storageLabel(checklist.storage_condition);
+      const condition = describeStorageCondition(
+        checklist.storage_condition,
+        checklist.storage_other_text,
+      );
       const temperature = checklist.storage_temperature_c;
       lines.push(
         temperature === null

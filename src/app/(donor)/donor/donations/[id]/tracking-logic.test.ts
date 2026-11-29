@@ -118,6 +118,14 @@ describe("parseTrackingResponse", () => {
     expect(parsed?.timeline).toBeNull();
   });
 
+  it("accepts a checklist that does not carry storage_other_text yet", () => {
+    const parsed = parseTrackingResponse({
+      report: makeReport({ checklist: checklist({ storage_condition: "OTHER" }) }),
+    });
+    expect(parsed).not.toBeNull();
+    expect(parsed?.safety_checklist?.storage_other_text).toBeUndefined();
+  });
+
   it("accepts an unknown status instead of guessing", () => {
     expect(
       parseTrackingResponse({ report: makeReport({ status: "SOMETHING_NEW" }) })?.donation.status,
@@ -585,6 +593,30 @@ describe("foodSafetyLines", () => {
       UTC,
     );
     expect(lines).toContain("Storage: VACUUM_SEALED · 20°C");
+  });
+
+  it("adds the typed description to Other", () => {
+    const lines = foodSafetyLines(
+      makeReport({
+        checklist: checklist({
+          storage_condition: "OTHER",
+          storage_other_text: "Insulated box with ice packs",
+          storage_temperature_c: null,
+        }),
+      }),
+      UTC,
+    );
+    expect(lines).toContain("Storage: Other: Insulated box with ice packs");
+  });
+
+  it("shows plain Other when the report has no storage_other_text", () => {
+    const lines = foodSafetyLines(
+      makeReport({
+        checklist: checklist({ storage_condition: "OTHER", storage_temperature_c: null }),
+      }),
+      UTC,
+    );
+    expect(lines).toContain("Storage: Other");
   });
 
   it("leaves the temperature off when it is null", () => {
