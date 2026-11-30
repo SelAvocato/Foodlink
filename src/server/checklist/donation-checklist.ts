@@ -1,7 +1,7 @@
 import type { SaveChecklistInput } from "@/contracts/donation-checklist";
 import { DonationStatus, StorageCondition } from "@/contracts/enums";
 import { isConsumeByTooSoon } from "@/lib/min-shelf-life";
-import { stripMarkup } from "@/lib/plain-text";
+import { cleanStorageOtherText } from "@/lib/storage-other-text";
 import { isSealedFoodCategory } from "@/lib/sealed-food";
 
 export type ChecklistViolation =
@@ -98,21 +98,11 @@ export function normalizeAnswers(
     storageCondition,
     storageTemperatureC: keepsStorage ? answers.storageTemperatureC ?? null : null,
     storageOtherText:
-      storageCondition === StorageCondition.OTHER ? toStorageOtherText(answers.storageOtherText) : null,
+      storageCondition === StorageCondition.OTHER ? cleanStorageOtherText(answers.storageOtherText) : null,
     packagingIntact: answers.packagingIntact ?? null,
     allergensConfirmed: answers.allergensConfirmed ?? null,
     notCustomerPlateLeftovers: answers.notCustomerPlateLeftovers ?? null,
   };
-}
-
-/** Tags go first: the shared helper removes angle brackets but keeps the tag names. */
-const HTML_TAG = /<[^>]*>/g;
-
-/** Plain text, trimmed; a blank answer is null because the CHECK needs 1 to 120 characters. */
-function toStorageOtherText(value: string | null | undefined): string | null {
-  if (value === null || value === undefined) return null;
-  const text = stripMarkup(value.replace(HTML_TAG, ""));
-  return text === "" ? null : text;
 }
 
 /**
