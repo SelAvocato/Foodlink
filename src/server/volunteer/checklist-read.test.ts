@@ -26,6 +26,7 @@ function storedChecklist(overrides: Partial<StoredChecklist> = {}): StoredCheckl
     consumeByAt: CONSUME_BY_AT,
     storageCondition: StorageCondition.REFRIGERATED,
     storageTemperatureC: 4.5,
+    storageOtherText: null,
     packagingIntact: true,
     allergensConfirmed: true,
     notCustomerPlateLeftovers: true,
@@ -75,6 +76,7 @@ describe("readVolunteerChecklist", () => {
         consumeByAt: CONSUME_BY_AT.toISOString(),
         storageCondition: StorageCondition.REFRIGERATED,
         storageTemperatureC: 4.5,
+        storageOtherText: null,
         packagingIntact: true,
         allergensConfirmed: true,
         notCustomerPlateLeftovers: true,
@@ -93,6 +95,7 @@ describe("readVolunteerChecklist", () => {
         consumeByAt: null,
         storageCondition: null,
         storageTemperatureC: null,
+        storageOtherText: null,
         packagingIntact: null,
         allergensConfirmed: null,
         notCustomerPlateLeftovers: null,
@@ -112,6 +115,7 @@ describe("readVolunteerChecklist", () => {
         consumeByAt: null,
         storageCondition: null,
         storageTemperatureC: null,
+        storageOtherText: null,
         packagingIntact: null,
         allergensConfirmed: null,
         notCustomerPlateLeftovers: null,
@@ -127,6 +131,7 @@ describe("readVolunteerChecklist", () => {
         consumeByAt: null,
         storageCondition: null,
         storageTemperatureC: null,
+        storageOtherText: null,
         packagingIntact: null,
         allergensConfirmed: null,
         notCustomerPlateLeftovers: null,
@@ -141,6 +146,7 @@ describe("readVolunteerChecklist", () => {
       expect(result.checklist.consumeByAt).toBeNull();
       expect(result.checklist.storageCondition).toBeNull();
       expect(result.checklist.storageTemperatureC).toBeNull();
+      expect(result.checklist.storageOtherText).toBeNull();
       expect(result.checklist.packagingIntact).toBeNull();
       expect(result.checklist.allergensConfirmed).toBeNull();
       expect(result.checklist.notCustomerPlateLeftovers).toBeNull();
@@ -176,7 +182,7 @@ describe("readVolunteerChecklist", () => {
     expect(store.readChecklist).not.toHaveBeenCalled();
   });
 
-  it("returns no key beyond the eight checklist fields", async () => {
+  it("returns no key beyond the nine checklist fields", async () => {
     const result = await run(fakeStore());
 
     expect(result.ok).toBe(true);
@@ -189,6 +195,7 @@ describe("readVolunteerChecklist", () => {
         "packagingIntact",
         "preparedAt",
         "storageCondition",
+        "storageOtherText",
         "storageTemperatureC",
       ]);
     }

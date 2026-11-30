@@ -9,6 +9,7 @@ export type VolunteerChecklistResponse = {
   preparedAt: string | null;
   consumeByAt: string | null;
   storageCondition: StorageCondition | null;
+  storageOtherText: string | null;
   storageTemperatureC: number | null;
   packagingIntact: boolean | null;
   allergensConfirmed: boolean | null;

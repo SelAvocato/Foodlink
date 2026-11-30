@@ -22,13 +22,14 @@ export const prismaPostingStore: PostingStore = {
         pickup_address_id: true,
         pickup_start: true,
         pickup_end: true,
-        food_categories: { select: { requires_prepared_time: true, requires_storage_info: true } },
+        food_categories: { select: { code: true, requires_prepared_time: true, requires_storage_info: true } },
         donation_safety_checklists: {
           select: {
             prepared_at: true,
             consume_by_at: true,
             storage_condition: true,
             storage_temperature_c: true,
+            storage_other_text: true,
             packaging_intact: true,
             allergens_confirmed: true,
             not_customer_plate_leftovers: true,
@@ -51,11 +52,13 @@ export const prismaPostingStore: PostingStore = {
       pickupEnd: donation.pickup_end,
       requiresPreparedTime: donation.food_categories.requires_prepared_time,
       requiresStorageInfo: donation.food_categories.requires_storage_info,
+      categoryCode: donation.food_categories.code,
       checklist: checklist
         ? {
             preparedAt: checklist.prepared_at,
             consumeByAt: checklist.consume_by_at,
             storageCondition: checklist.storage_condition,
+            storageOtherText: checklist.storage_other_text,
             // numeric(5,2) arrives as a Decimal; the contract speaks plain numbers.
             storageTemperatureC:
               checklist.storage_temperature_c === null ? null : Number(checklist.storage_temperature_c),

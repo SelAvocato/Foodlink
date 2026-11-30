@@ -58,8 +58,8 @@ BEGIN
   FROM pg_constraint c
   JOIN pg_namespace n ON n.oid = c.connamespace
   WHERE n.nspname = 'public' AND c.contype = 'c';
-  IF actual <> 72 THEN
-    RAISE EXCEPTION 'check_constraints: expected 72, got %', actual;
+  IF actual <> 73 THEN
+    RAISE EXCEPTION 'check_constraints: expected 73, got %', actual;
   END IF;
 
   SELECT count(*) INTO actual
@@ -72,6 +72,33 @@ BEGIN
   SELECT count(*) INTO actual FROM food_categories;
   IF actual <> 5 THEN
     RAISE EXCEPTION 'food_categories: expected 5, got %', actual;
+  END IF;
+
+  -- Storage condition OTHER and its description: the counts above cannot see a
+  -- new enum value, a new column or a changed function body.
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_enum e
+    JOIN pg_type t ON t.oid = e.enumtypid
+    JOIN pg_namespace n ON n.oid = t.typnamespace
+    WHERE n.nspname = 'public' AND t.typname = 'storage_condition' AND e.enumlabel = 'OTHER'
+  ) THEN
+    RAISE EXCEPTION 'storage_condition: the OTHER value is missing';
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_schema = 'public' AND table_name = 'donation_safety_checklists'
+      AND column_name = 'storage_other_text'
+  ) THEN
+    RAISE EXCEPTION 'donation_safety_checklists: the storage_other_text column is missing';
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+    WHERE n.nspname = 'public' AND p.proname = 'fn_donation_report'
+      AND pg_get_functiondef(p.oid) LIKE '%storage_other_text%'
+  ) THEN
+    RAISE EXCEPTION 'fn_donation_report: the storage_other_text key is missing';
   END IF;
 END
 $$;

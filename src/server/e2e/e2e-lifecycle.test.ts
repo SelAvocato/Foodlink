@@ -284,6 +284,7 @@ describe("FoodLink PostgreSQL lifecycle (C10)", () => {
             donationId,
             input: saveChecklistSchema.parse({
               consumeByAt: consumeBy.toISOString(),
+              storageCondition: "ROOM_TEMPERATURE",
               packagingIntact: true,
               allergensConfirmed: true,
               notCustomerPlateLeftovers: true,

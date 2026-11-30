@@ -16,12 +16,16 @@ import {
   parseChecklistLoad,
   parseSaveResponse,
   shelfLifeMessage,
+  showsStorageFields,
+  storageOtherMessage,
+  storageTemperatureRequired,
   toggleAllergen,
   toggleNone,
   type AllergenOption,
   type ChecklistForm,
   type ChecklistLoad,
 } from "./checklist-logic";
+import { STORAGE_OTHER_TEXT_MAX } from "@/lib/storage-condition";
 import { WizardProgress } from "./wizard-progress";
 
 const STORAGE_CONDITIONS = [
@@ -29,6 +33,7 @@ const STORAGE_CONDITIONS = [
   { value: "HOT_HELD", label: "Hot held" },
   { value: "REFRIGERATED", label: "Refrigerated" },
   { value: "FROZEN", label: "Frozen" },
+  { value: "OTHER", label: "Other" },
 ];
 
 type ChecklistStepProps = {
@@ -72,6 +77,15 @@ export function ChecklistStep({
   const [saved, setSaved] = useState(false);
   // The shelf-life refusal sits under the field it is about, not in the banner.
   const [consumeByError, setConsumeByError] = useState<string | null>(null);
+  // The Other description refusal sits under its own field.
+  const [storageOtherError, setStorageOtherError] = useState<string | null>(null);
+  const flags = { requiresPreparedTime, requiresStorageInfo, categoryCode };
+  const showsStorage = showsStorageFields(flags);
+  const temperatureLabel = !showsStorage
+    ? "Temperature °C"
+    : storageTemperatureRequired(flags)
+      ? "Temperature °C (cooked meals)"
+      : "Temperature °C (optional)";
   // Bumped when a load starts over: an answer that began earlier is stale.
   const loadRunRef = useRef(0);
 
@@ -131,8 +145,10 @@ export function ChecklistStep({
     if (saving) return;
     // Checked first: a refused checklist must not even patch the allergens.
     const shelfLife = shelfLifeMessage(form, categoryCode, new Date());
+    const storageOther = storageOtherMessage(form, flags);
     setConsumeByError(shelfLife);
-    if (shelfLife !== null) return;
+    setStorageOtherError(storageOther);
+    if (shelfLife !== null || storageOther !== null) return;
     // Captured before the first await: what the PATCH sends is what the wizard keeps.
     const allergenCodes = [...form.allergenCodes];
     setSaving(true);
@@ -158,7 +174,7 @@ export function ChecklistStep({
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(
-          buildChecklistBody(form, { requiresPreparedTime, requiresStorageInfo }),
+          buildChecklistBody(form, flags),
         ),
       });
       if (!stored.ok) {
@@ -269,8 +285,8 @@ export function ChecklistStep({
           </div>
 
           <div className="flex flex-col gap-2">
-            <Label htmlFor="storage-condition">Storage condition (cooked meals)</Label>
-            {requiresStorageInfo ? (
+            <Label htmlFor="storage-condition">Storage condition</Label>
+            {showsStorage ? (
               <Select
                 id="storage-condition"
                 className="rounded-sm"
@@ -295,8 +311,8 @@ export function ChecklistStep({
           </div>
 
           <div className="flex flex-col gap-2">
-            <Label htmlFor="storage-temperature">Temperature °C (cooked meals)</Label>
-            {requiresStorageInfo ? (
+            <Label htmlFor="storage-temperature">{temperatureLabel}</Label>
+            {showsStorage ? (
               <Input
                 id="storage-temperature"
                 className="rounded-sm"
@@ -315,6 +331,33 @@ export function ChecklistStep({
               <Input id="storage-temperature" value={notApplicable} disabled readOnly className="rounded-sm" />
             )}
           </div>
+
+          {showsStorage && form.storageCondition === "OTHER" ? (
+            <div className="flex flex-col gap-2 sm:col-span-2">
+              <Label htmlFor="storage-other-text">Describe the storage condition</Label>
+              <Input
+                id="storage-other-text"
+                className="rounded-sm"
+                maxLength={STORAGE_OTHER_TEXT_MAX}
+                value={form.storageOtherText}
+                disabled={fieldsDisabled}
+                aria-invalid={storageOtherError !== null}
+                aria-describedby="storage-other-hint"
+                onChange={(event) => {
+                  setStorageOtherError(null);
+                  updateForm((current) => ({ ...current, storageOtherText: event.target.value }));
+                }}
+              />
+              <p id="storage-other-hint" className="text-sm text-muted-foreground">
+                Up to {STORAGE_OTHER_TEXT_MAX} characters
+              </p>
+              {storageOtherError === null ? null : (
+                <p role="alert" className="text-sm text-destructive">
+                  {storageOtherError}
+                </p>
+              )}
+            </div>
+          ) : null}
         </div>
 
         <fieldset className="mt-8">

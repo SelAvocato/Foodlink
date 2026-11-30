@@ -12,6 +12,7 @@ export type StoredChecklist = {
   preparedAt: Date | null;
   consumeByAt: Date | null;
   storageCondition: StorageCondition | null;
+  storageOtherText: string | null;
   storageTemperatureC: number | null;
   packagingIntact: boolean | null;
   allergensConfirmed: boolean | null;
@@ -34,6 +35,7 @@ const EMPTY_CHECKLIST: VolunteerChecklistResponse = {
   preparedAt: null,
   consumeByAt: null,
   storageCondition: null,
+  storageOtherText: null,
   storageTemperatureC: null,
   packagingIntact: null,
   allergensConfirmed: null,
@@ -77,6 +79,7 @@ export async function readVolunteerChecklist(
       preparedAt: checklist.preparedAt === null ? null : checklist.preparedAt.toISOString(),
       consumeByAt: checklist.consumeByAt === null ? null : checklist.consumeByAt.toISOString(),
       storageCondition: checklist.storageCondition,
+      storageOtherText: checklist.storageOtherText,
       storageTemperatureC: checklist.storageTemperatureC,
       packagingIntact: checklist.packagingIntact,
       allergensConfirmed: checklist.allergensConfirmed,

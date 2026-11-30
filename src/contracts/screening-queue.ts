@@ -12,6 +12,7 @@ export type ScreeningQueueChecklist = {
   preparedAt: Date | null;
   consumeByAt: Date | null;
   storageCondition: StorageCondition | null;
+  storageOtherText: string | null;
   storageTemperatureC: number | null;
   packagingIntact: boolean | null;
   allergensConfirmed: boolean | null;

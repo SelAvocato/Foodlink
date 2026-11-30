@@ -292,6 +292,7 @@ model donation_safety_checklists {
   consume_by_at                DateTime?          @db.Timestamptz(6)
   storage_condition            storage_condition?
   storage_temperature_c        Decimal?           @db.Decimal(5, 2)
+  storage_other_text           String?
   packaging_intact             Boolean?
   allergens_confirmed          Boolean?
   not_customer_plate_leftovers Boolean?
@@ -755,6 +756,7 @@ enum storage_condition {
   HOT_HELD
   REFRIGERATED
   FROZEN
+  OTHER
 }
 
 enum unusable_reason {

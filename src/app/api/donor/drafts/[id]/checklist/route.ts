@@ -23,6 +23,12 @@ function checklistErrorResponse(error: string, fallbackMessage: string): Respons
       return errorResponse("CONSUME_BY_NOT_AFTER_PICKUP_END", "The consume-by time must be after the pickup window ends.", 422);
     case "CONSUME_BY_TOO_SOON":
       return errorResponse("CONSUME_BY_TOO_SOON", SHELF_LIFE_MESSAGE, 422);
+    case "STORAGE_OTHER_TEXT_REQUIRED":
+      return errorResponse(
+        "STORAGE_OTHER_TEXT_REQUIRED",
+        "Describe the storage condition (up to 120 characters).",
+        422,
+      );
     default:
       return errorResponse("INTERNAL_ERROR", fallbackMessage, 500);
   }

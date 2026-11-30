@@ -13,7 +13,6 @@ import {
   reconcileActive,
   shortCode,
   showQueueError,
-  storageConditionLabel,
   validateReject,
   type ScreeningCase,
   type ScreeningCaseChecklist,
@@ -48,6 +47,7 @@ function checklist(patch: Partial<ScreeningCaseChecklist> = {}): ScreeningCaseCh
     preparedAt: "2026-11-04T01:04:00.000Z",
     consumeByAt: null,
     storageCondition: "REFRIGERATED",
+    storageOtherText: null,
     storageTemperatureC: 4,
     packagingIntact: true,
     allergensConfirmed: false,
@@ -185,20 +185,33 @@ describe("checklistLines", () => {
       "Completed: Not set",
     ]);
   });
-});
 
-describe("storageConditionLabel", () => {
-  it("maps the four codes", () => {
-    expect(storageConditionLabel("ROOM_TEMPERATURE")).toBe("Room temperature");
-    expect(storageConditionLabel("HOT_HELD")).toBe("Hot held");
-    expect(storageConditionLabel("REFRIGERATED")).toBe("Refrigerated");
-    expect(storageConditionLabel("FROZEN")).toBe("Frozen");
+  it("shows Other with its typed description and plain Other without one", () => {
+    expect(
+      checklistLines(
+        checklist({
+          storageCondition: "OTHER",
+          storageOtherText: "Insulated box with ice packs",
+          storageTemperatureC: null,
+        }),
+      )[2],
+    ).toBe("Storage: Other: Insulated box with ice packs");
+    expect(
+      checklistLines(
+        checklist({ storageCondition: "OTHER", storageOtherText: null, storageTemperatureC: null }),
+      )[2],
+    ).toBe("Storage: Other");
+    expect(
+      checklistLines(
+        checklist({ storageCondition: "OTHER", storageOtherText: "   ", storageTemperatureC: null }),
+      )[2],
+    ).toBe("Storage: Other");
   });
 
-  it("does not resolve inherited names", () => {
-    expect(storageConditionLabel("__proto__")).toBe("__proto__");
-    expect(storageConditionLabel("constructor")).toBe("constructor");
-    expect(storageConditionLabel("toString")).toBe("toString");
+  it("keeps a known condition unchanged", () => {
+    expect(checklistLines(checklist({ storageCondition: "HOT_HELD" }))[2]).toBe(
+      "Storage: Hot-held · 4°C",
+    );
   });
 });
 

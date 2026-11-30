@@ -38,6 +38,7 @@ const COOKED_COMPLETE: ChecklistAnswers = {
   consumeByAt: CONSUME_BY,
   storageCondition: "REFRIGERATED",
   storageTemperatureC: 4,
+  storageOtherText: null,
   packagingIntact: true,
   allergensConfirmed: true,
   notCustomerPlateLeftovers: true,
@@ -75,9 +76,9 @@ const PACKAGED_REQUIRED: (keyof ChecklistAnswers)[] = [
 ];
 
 const CATEGORY_CASES: CategoryCase[] = [
-  ["cooked-meal-like (both flags)", { requiresPreparedTime: true, requiresStorageInfo: true }, COOKED_COMPLETE, COOKED_REQUIRED],
-  ["bakery-like (prepared only)", { requiresPreparedTime: true, requiresStorageInfo: false }, BAKERY_COMPLETE, BAKERY_REQUIRED],
-  ["packaged-like (neither)", { requiresPreparedTime: false, requiresStorageInfo: false }, PACKAGED_COMPLETE, PACKAGED_REQUIRED],
+  ["cooked-meal-like (both flags)", { requiresPreparedTime: true, requiresStorageInfo: true, categoryCode: "COOKED_MEALS" }, COOKED_COMPLETE, COOKED_REQUIRED],
+  ["bakery-like (prepared only)", { requiresPreparedTime: true, requiresStorageInfo: false, categoryCode: "BAKERY" }, BAKERY_COMPLETE, BAKERY_REQUIRED],
+  ["packaged-like (neither)", { requiresPreparedTime: false, requiresStorageInfo: false, categoryCode: "FRESH_PRODUCE" }, PACKAGED_COMPLETE, PACKAGED_REQUIRED],
 ];
 const PREPARED_CATEGORIES = CATEGORY_CASES.filter(([, flags]) => flags.requiresPreparedTime);
 
@@ -175,23 +176,75 @@ describe("evaluateChecklist", () => {
   });
 
   it("drops the prepared time and storage answers a packaged-like category does not use", () => {
-    const flags: ChecklistFlags = { requiresPreparedTime: false, requiresStorageInfo: false };
+    const flags: ChecklistFlags = {
+      requiresPreparedTime: false,
+      requiresStorageInfo: false,
+      categoryCode: "FRESH_PRODUCE",
+    };
 
     const normalised = normalizeAnswers(flags, {
       preparedAt: PREPARED_AT,
       storageCondition: "FROZEN",
       storageTemperatureC: -18,
+      storageOtherText: "freezer",
     });
 
     expect(normalised.preparedAt).toBeNull();
     expect(normalised.storageCondition).toBeNull();
     expect(normalised.storageTemperatureC).toBeNull();
+    expect(normalised.storageOtherText).toBeNull();
+  });
+
+  it("keeps the storage answers for sealed food even without the storage flag", () => {
+    // Sealed food has no storage flag, but the storage condition is a team rule.
+    const flags: ChecklistFlags = {
+      requiresPreparedTime: false,
+      requiresStorageInfo: false,
+      categoryCode: "PACKAGED_FOOD",
+    };
+
+    const normalised = normalizeAnswers(flags, {
+      storageCondition: "ROOM_TEMPERATURE",
+      storageTemperatureC: 21,
+    });
+
+    expect(normalised.storageCondition).toBe("ROOM_TEMPERATURE");
+    expect(normalised.storageTemperatureC).toBe(21);
+  });
+
+  it("keeps an OTHER description as plain text", () => {
+    const flags: ChecklistFlags = {
+      requiresPreparedTime: true,
+      requiresStorageInfo: true,
+      categoryCode: "COOKED_MEALS",
+    };
+
+    const normalised = normalizeAnswers(flags, { storageCondition: "OTHER", storageOtherText: "<b>cool</b> box" });
+
+    expect(normalised.storageCondition).toBe("OTHER");
+    expect(normalised.storageOtherText).toBe("cool box");
+  });
+
+  it("drops the OTHER description when the condition is not OTHER", () => {
+    const flags: ChecklistFlags = {
+      requiresPreparedTime: true,
+      requiresStorageInfo: true,
+      categoryCode: "COOKED_MEALS",
+    };
+
+    const normalised = normalizeAnswers(flags, { storageCondition: "FROZEN", storageOtherText: "freezer" });
+
+    expect(normalised.storageOtherText).toBeNull();
   });
 
   it("ignores a prepared time on a packaged-like category", () => {
     // If the field were used, consume-by 07:00 <= prepared 08:00 would violate
     // CHECK checklist_consume_after_prepared; unused fields are normalised to null first.
-    const flags: ChecklistFlags = { requiresPreparedTime: false, requiresStorageInfo: false };
+    const flags: ChecklistFlags = {
+      requiresPreparedTime: false,
+      requiresStorageInfo: false,
+      categoryCode: "FRESH_PRODUCE",
+    };
 
     const result = evaluateChecklist(
       flags,
@@ -204,7 +257,7 @@ describe("evaluateChecklist", () => {
 
   it("ignores storage answers on a bakery-like category", () => {
     // fn_assert_checklist_rules only asks for storage when requires_storage_info is true.
-    const flags: ChecklistFlags = { requiresPreparedTime: true, requiresStorageInfo: false };
+    const flags: ChecklistFlags = { requiresPreparedTime: true, requiresStorageInfo: false, categoryCode: "BAKERY" };
 
     const result = evaluateChecklist(
       flags,
@@ -215,10 +268,34 @@ describe("evaluateChecklist", () => {
     expect(result).toEqual({ violations: [], missing: [], complete: true });
   });
 
+  it("refuses OTHER without a description", () => {
+    // CHECK checklist_storage_other_text: OTHER needs 1 to 120 characters of trimmed text.
+    const flags: ChecklistFlags = { requiresPreparedTime: true, requiresStorageInfo: true, categoryCode: "COOKED_MEALS" };
+
+    const result = evaluateChecklist(flags, { ...COOKED_COMPLETE, storageCondition: "OTHER" }, PICKUP_END);
+
+    expect(result.violations).toEqual(["STORAGE_OTHER_TEXT_REQUIRED"]);
+    expect(result.missing).toContain("storageOtherText");
+    expect(result.complete).toBe(false);
+  });
+
+  it("refuses OTHER when the description is only tags", () => {
+    const flags: ChecklistFlags = { requiresPreparedTime: true, requiresStorageInfo: true, categoryCode: "COOKED_MEALS" };
+
+    const result = evaluateChecklist(
+      flags,
+      { ...COOKED_COMPLETE, storageCondition: "OTHER", storageOtherText: "<b></b>" },
+      PICKUP_END,
+    );
+
+    expect(result.violations).toEqual(["STORAGE_OTHER_TEXT_REQUIRED"]);
+    expect(result.missing).toContain("storageOtherText");
+  });
+
   it("never applies the shelf-life rule without the 4th argument", () => {
     // getChecklist and posting call it with three arguments; they must not start refusing.
     const result = evaluateChecklist(
-      { requiresPreparedTime: false, requiresStorageInfo: false },
+      { requiresPreparedTime: false, requiresStorageInfo: false, categoryCode: "PACKAGED_FOOD" },
       { ...PACKAGED_COMPLETE, consumeByAt: new Date("2026-11-09T14:00:00.000Z") },
       null,
     );
@@ -228,7 +305,7 @@ describe("evaluateChecklist", () => {
 
   it("refuses a sealed packaged consume-by within five months when the shelf life is given", () => {
     const result = evaluateChecklist(
-      { requiresPreparedTime: false, requiresStorageInfo: false },
+      { requiresPreparedTime: false, requiresStorageInfo: false, categoryCode: "PACKAGED_FOOD" },
       { ...PACKAGED_COMPLETE, consumeByAt: new Date("2027-01-01T00:00:00.000Z") },
       null,
       { categoryCode: "PACKAGED_FOOD", now: SHELF_NOW },
@@ -239,7 +316,7 @@ describe("evaluateChecklist", () => {
 
   it("keeps an earlier violation first when the shelf life is also too soon", () => {
     const result = evaluateChecklist(
-      { requiresPreparedTime: false, requiresStorageInfo: false },
+      { requiresPreparedTime: false, requiresStorageInfo: false, categoryCode: "PACKAGED_FOOD" },
       { ...PACKAGED_COMPLETE, consumeByAt: new Date("2027-01-01T00:00:00.000Z") },
       new Date("2027-02-01T00:00:00.000Z"),
       { categoryCode: "PACKAGED_FOOD", now: SHELF_NOW },
@@ -249,7 +326,7 @@ describe("evaluateChecklist", () => {
   });
 
   it("treats a storage temperature of 0 as answered", () => {
-    const flags: ChecklistFlags = { requiresPreparedTime: true, requiresStorageInfo: true };
+    const flags: ChecklistFlags = { requiresPreparedTime: true, requiresStorageInfo: true, categoryCode: "COOKED_MEALS" };
 
     const result = evaluateChecklist(flags, { ...COOKED_COMPLETE, storageTemperatureC: 0 }, PICKUP_END);
 
@@ -321,6 +398,7 @@ class FakeChecklistStore implements ChecklistStore {
       pickupEnd: donation.pickupEnd,
       requiresPreparedTime: donation.requiresPreparedTime,
       requiresStorageInfo: donation.requiresStorageInfo,
+      categoryCode: donation.categoryCode,
     };
   }
 
@@ -506,9 +584,150 @@ describe("saveChecklist", () => {
   });
 });
 
+describe("saveChecklist storage rules", () => {
+  const SEALED_FLAGS = { requiresPreparedTime: false, requiresStorageInfo: false };
+  const SEALED_BODY = {
+    consumeByAt: "2027-06-01T00:00:00Z",
+    packagingIntact: true,
+    allergensConfirmed: true,
+    notCustomerPlateLeftovers: true,
+  };
+
+  it.each(["PACKAGED_FOOD", "BEVERAGES"])(
+    "requires the storage condition on save for sealed %s",
+    async (categoryCode) => {
+      const store = makeStore({ categoryCode, ...SEALED_FLAGS });
+
+      const result = await saveChecklist(
+        { store, now: () => SHELF_NOW },
+        { donorId: DONOR_ID, donationId: DONATION_ID, input: input(SEALED_BODY) },
+      );
+
+      expect(result).toEqual({ ok: true, complete: false, missing: ["storageCondition"] });
+      expect(store.writes).toHaveLength(1);
+      expect(store.rows[DONATION_ID]?.storageCondition).toBeNull();
+    },
+  );
+
+  it("stores the sealed storage condition and an optional temperature", async () => {
+    const store = makeStore({ categoryCode: "PACKAGED_FOOD", ...SEALED_FLAGS });
+
+    const withoutTemperature = await saveChecklist(
+      { store, now: () => SHELF_NOW },
+      {
+        donorId: DONOR_ID,
+        donationId: DONATION_ID,
+        input: input({ ...SEALED_BODY, storageCondition: "ROOM_TEMPERATURE" }),
+      },
+    );
+    const withTemperature = await saveChecklist(
+      { store, now: () => SHELF_NOW },
+      {
+        donorId: DONOR_ID,
+        donationId: DONATION_ID,
+        input: input({ ...SEALED_BODY, storageCondition: "REFRIGERATED", storageTemperatureC: 4 }),
+      },
+    );
+
+    expect(withoutTemperature).toEqual({ ok: true, complete: true, missing: [] });
+    expect(store.writes[0]?.row.storageCondition).toBe("ROOM_TEMPERATURE");
+    expect(store.writes[0]?.row.storageTemperatureC).toBeNull();
+    expect(withTemperature).toEqual({ ok: true, complete: true, missing: [] });
+    expect(store.writes[1]?.row.storageTemperatureC).toBe(4);
+  });
+
+  it("saves an OTHER description as plain text", async () => {
+    const store = makeStore();
+
+    const result = await saveChecklist(
+      { store },
+      {
+        donorId: DONOR_ID,
+        donationId: DONATION_ID,
+        input: input({ ...COMPLETE_BODY, storageCondition: "OTHER", storageOtherText: "<b>cool</b> box" }),
+      },
+    );
+
+    expect(result).toEqual({ ok: true, complete: true, missing: [] });
+    expect(store.writes[0]?.row.storageCondition).toBe("OTHER");
+    expect(store.writes[0]?.row.storageOtherText).toBe("cool box");
+  });
+
+  it("refuses OTHER without a description and writes nothing", async () => {
+    const store = makeStore();
+
+    const result = await saveChecklist(
+      { store },
+      {
+        donorId: DONOR_ID,
+        donationId: DONATION_ID,
+        input: input({ ...COMPLETE_BODY, storageCondition: "OTHER" }),
+      },
+    );
+
+    expect(result).toEqual({ ok: false, error: "STORAGE_OTHER_TEXT_REQUIRED" });
+    expect(store.writes).toHaveLength(0);
+  });
+
+  it("refuses OTHER when the description is only tags", async () => {
+    const store = makeStore();
+
+    const result = await saveChecklist(
+      { store },
+      {
+        donorId: DONOR_ID,
+        donationId: DONATION_ID,
+        input: input({ ...COMPLETE_BODY, storageCondition: "OTHER", storageOtherText: "<b></b>" }),
+      },
+    );
+
+    expect(result).toEqual({ ok: false, error: "STORAGE_OTHER_TEXT_REQUIRED" });
+    expect(store.writes).toHaveLength(0);
+  });
+
+  it("drops the description when the condition is not OTHER", async () => {
+    const store = makeStore();
+
+    const result = await saveChecklist(
+      { store },
+      {
+        donorId: DONOR_ID,
+        donationId: DONATION_ID,
+        input: input({ ...COMPLETE_BODY, storageOtherText: "walk-in fridge" }),
+      },
+    );
+
+    expect(result).toEqual({ ok: true, complete: true, missing: [] });
+    expect(store.writes[0]?.row.storageOtherText).toBeNull();
+  });
+
+  it.each([
+    ["BAKERY", { requiresPreparedTime: true, requiresStorageInfo: false }],
+    ["FRESH_PRODUCE", { requiresPreparedTime: false, requiresStorageInfo: false }],
+  ] as const)("still stores null storage fields for %s", async (categoryCode, flags) => {
+    const store = makeStore({ categoryCode, ...flags });
+
+    const result = await saveChecklist(
+      { store },
+      {
+        donorId: DONOR_ID,
+        donationId: DONATION_ID,
+        input: input({ ...COMPLETE_BODY, storageCondition: "OTHER", storageOtherText: "pantry" }),
+      },
+    );
+
+    expect(result).toEqual({ ok: true, complete: true, missing: [] });
+    const row = store.rows[DONATION_ID];
+    expect(row?.storageCondition).toBeNull();
+    expect(row?.storageTemperatureC).toBeNull();
+    expect(row?.storageOtherText).toBeNull();
+  });
+});
+
 describe("saveChecklist shelf life", () => {
   const PACKAGED_BODY = {
     consumeByAt: "2027-01-01T00:00:00Z",
+    storageCondition: "ROOM_TEMPERATURE",
     packagingIntact: true,
     allergensConfirmed: true,
     notCustomerPlateLeftovers: true,
@@ -617,6 +836,7 @@ describe("getChecklist", () => {
       consumeByAt: CONSUME_BY,
       storageCondition: "REFRIGERATED",
       storageTemperatureC: 4,
+      storageOtherText: null,
       packagingIntact: true,
       allergensConfirmed: true,
       notCustomerPlateLeftovers: true,
@@ -633,6 +853,7 @@ describe("getChecklist", () => {
         consumeByAt: "2026-11-08T14:00:00.000Z",
         storageCondition: "REFRIGERATED",
         storageTemperatureC: 4,
+        storageOtherText: null,
         packagingIntact: true,
         allergensConfirmed: true,
         notCustomerPlateLeftovers: true,
@@ -726,6 +947,7 @@ describe("store rules", () => {
     expect(row?.preparedAt).toBeNull();
     expect(row?.storageCondition).toBeNull();
     expect(row?.storageTemperatureC).toBeNull();
+    expect(row?.storageOtherText).toBeNull();
     expect(row?.consumeByAt).toEqual(CONSUME_BY);
     expect(row?.completedAt).toBeInstanceOf(Date);
   });

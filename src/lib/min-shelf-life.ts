@@ -1,12 +1,12 @@
+import { isSealedFoodCategory } from "@/lib/sealed-food";
+
 /** Sealed packaged food and sealed beverages must have more than this many months left. */
 export const MIN_SHELF_LIFE_MONTHS = 5;
 
 export const SHELF_LIFE_MESSAGE = "The consume-by date must be more than 5 months from today.";
 
-const MIN_SHELF_LIFE_CATEGORY_CODES: ReadonlySet<string> = new Set(["PACKAGED_FOOD", "BEVERAGES"]);
-
 export function requiresMinShelfLife(categoryCode: string): boolean {
-  return MIN_SHELF_LIFE_CATEGORY_CODES.has(categoryCode);
+  return isSealedFoodCategory(categoryCode);
 }
 
 /** `from` plus whole calendar months in UTC; the day is clamped to the end of the target month. */

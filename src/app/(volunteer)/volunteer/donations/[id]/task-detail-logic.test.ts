@@ -35,6 +35,7 @@ function checklist(overrides: Partial<VolunteerChecklistResponse> = {}): Volunte
     preparedAt: null,
     consumeByAt: null,
     storageCondition: null,
+    storageOtherText: null,
     storageTemperatureC: null,
     packagingIntact: null,
     allergensConfirmed: null,
@@ -158,6 +159,21 @@ describe("buildSafetyLines", () => {
     expect(buildSafetyLines(checklist({ storageCondition: StorageCondition.FROZEN }), NOW)[1]).toBe(
       "Frozen · No allergens declared",
     );
+  });
+
+  it("shows Other with its typed description and plain Other without one", () => {
+    expect(
+      buildSafetyLines(
+        checklist({
+          storageCondition: StorageCondition.OTHER,
+          storageOtherText: "Insulated box",
+        }),
+        NOW,
+      )[1],
+    ).toBe("Other: Insulated box · No allergens declared");
+    expect(
+      buildSafetyLines(checklist({ storageCondition: StorageCondition.OTHER }), NOW)[1],
+    ).toBe("Other · No allergens declared");
   });
 
   it("records missing storage and shows the temperature only when saved", () => {

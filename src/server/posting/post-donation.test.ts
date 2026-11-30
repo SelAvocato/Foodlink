@@ -26,6 +26,7 @@ function completeChecklist(overrides: Partial<PostingChecklist> = {}): PostingCh
     consumeByAt: CONSUME_BY,
     storageCondition: null,
     storageTemperatureC: null,
+    storageOtherText: null,
     packagingIntact: true,
     allergensConfirmed: true,
     notCustomerPlateLeftovers: true,
@@ -44,6 +45,7 @@ function seedRow(overrides: Partial<PostingDonation> = {}): PostingDonation {
     pickupEnd: PICKUP_END,
     requiresPreparedTime: false,
     requiresStorageInfo: false,
+    categoryCode: "FRESH_PRODUCE",
     checklist: completeChecklist(),
     hasActiveFoodPhoto: true,
     ...overrides,
@@ -221,6 +223,23 @@ describe("postDonation", () => {
       expectNoAttempt(deps);
     },
   );
+
+  it("does not require the storage condition for a sealed checklist that has none", async () => {
+    // The sealed condition rule is save-only: an earlier sealed draft without one still posts.
+    const deps = setup(
+      seedRow({
+        categoryCode: "PACKAGED_FOOD",
+        requiresPreparedTime: false,
+        requiresStorageInfo: false,
+        checklist: completeChecklist(),
+      }),
+    );
+
+    const result = await post(deps);
+
+    expect(result.ok).toBe(true);
+    expect(deps.transition.calls).toHaveLength(1);
+  });
 
   it("answers CONSUME_BY_NOT_AFTER_PICKUP_END when consume-by is not after the pickup end", async () => {
     // fn_assert_checklist_rules (line 890): consume_by_at <= pickup_end is refused,
