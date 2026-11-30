@@ -77,8 +77,10 @@ BEGIN
   -- Storage condition OTHER and its description: the counts above cannot see a
   -- new enum value, a new column or a changed function body.
   IF NOT EXISTS (
-    SELECT 1 FROM pg_enum e JOIN pg_type t ON t.oid = e.enumtypid
-    WHERE t.typname = 'storage_condition' AND e.enumlabel = 'OTHER'
+    SELECT 1 FROM pg_enum e
+    JOIN pg_type t ON t.oid = e.enumtypid
+    JOIN pg_namespace n ON n.oid = t.typnamespace
+    WHERE n.nspname = 'public' AND t.typname = 'storage_condition' AND e.enumlabel = 'OTHER'
   ) THEN
     RAISE EXCEPTION 'storage_condition: the OTHER value is missing';
   END IF;
