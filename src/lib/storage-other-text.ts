@@ -1,7 +1,13 @@
 import { stripMarkup } from "@/lib/plain-text";
 
-/** Tags go first: stripMarkup removes angle brackets but keeps the tag names. */
-const HTML_TAG = /<[^>]*>/g;
+/** The most raw text the API reads before tags are removed; the stored limit of 120 counts the cleaned text. */
+export const STORAGE_OTHER_TEXT_RAW_MAX = 1000;
+
+/**
+ * A tag cannot contain "<", so each "<" starts at most one short scan and tag
+ * removal stays linear even on input made of "<" only.
+ */
+const HTML_TAG = /<[^<>]*>/g;
 
 /**
  * The description as it is stored: tags removed, plain text, trimmed. A blank

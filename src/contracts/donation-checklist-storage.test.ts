@@ -21,6 +21,13 @@ describe("storageOtherText limit", () => {
     expect(tagsOnly.data).toBeUndefined();
   });
 
+  it("refuses an oversized raw text before any tag removal runs", () => {
+    const started = performance.now();
+    expect(field.safeParse("<".repeat(100_000)).success).toBe(false);
+    expect(field.safeParse("a".repeat(1001)).success).toBe(false);
+    expect(performance.now() - started).toBeLessThan(1000);
+  });
+
   it("allows the field to be absent and refuses a non-string", () => {
     expect(field.safeParse(undefined).success).toBe(true);
     expect(field.safeParse(5).success).toBe(false);

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { cleanStorageOtherText } from "@/lib/storage-other-text";
+import { STORAGE_OTHER_TEXT_RAW_MAX, cleanStorageOtherText } from "@/lib/storage-other-text";
 import { STORAGE_OTHER_TEXT_MAX } from "@/lib/storage-condition";
 import { StorageCondition } from "./enums";
 
@@ -18,9 +18,11 @@ export const saveChecklistSchema = z.strictObject({
   preparedAt: isoDateTime,
   consumeByAt: isoDateTime,
   storageCondition: z.enum(StorageCondition).optional(),
-  // The limit counts the plain text that is stored: tags removed, then trimmed.
+  // The raw text is capped first, so tag removal always runs on a small input;
+  // the limit of 120 counts the plain text that is stored: tags removed, then trimmed.
   storageOtherText: z
     .string()
+    .max(STORAGE_OTHER_TEXT_RAW_MAX, `Describe the storage condition (up to ${STORAGE_OTHER_TEXT_MAX} characters).`)
     .transform((value) => cleanStorageOtherText(value) ?? undefined)
     .pipe(
       z
