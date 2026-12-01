@@ -4,7 +4,7 @@ import type {
   ActiveVolunteersQuery,
   ActiveVolunteersStore,
 } from "@/server/admin/active-volunteers";
-import { listActiveVolunteers } from "@/server/admin/active-volunteers";
+import { ActiveVolunteersChangedError, listActiveVolunteers } from "@/server/admin/active-volunteers";
 
 function row(n: number): ActiveVolunteerRow {
   const label = String(n).padStart(3, "0");
@@ -81,10 +81,11 @@ describe("listActiveVolunteers paging", () => {
     expect(result.volunteers).toHaveLength(10);
   });
 
-  it("stops after three reads even if the total keeps shrinking", async () => {
+  it("fails after three reads instead of reporting a page it did not read", async () => {
     const { store, calls } = scriptedStore([80, 60, 40]);
-    const result = await listActiveVolunteers({ store }, { page: 10, pageSize: 10 });
+    await expect(
+      listActiveVolunteers({ store }, { page: 10, pageSize: 10 }),
+    ).rejects.toBeInstanceOf(ActiveVolunteersChangedError);
     expect(calls).toHaveLength(3);
-    expect(result).toEqual({ volunteers: [], total: 40, page: 4, pageSize: 10 });
   });
 });

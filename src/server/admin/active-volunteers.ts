@@ -39,6 +39,14 @@ function compareText(a: string, b: string): number {
   return 0;
 }
 
+/** Thrown when the total kept shrinking across every read, so no page could be served. */
+export class ActiveVolunteersChangedError extends Error {
+  constructor() {
+    super("The active volunteer list changed while it was being read");
+    this.name = "ActiveVolunteersChangedError";
+  }
+}
+
 /** At most this many store reads per request while the total keeps shrinking. */
 const MAX_PAGE_READS = 3;
 
@@ -80,7 +88,11 @@ export async function listActiveVolunteers(
       take,
     });
   }
-  page = Math.min(page, lastPageOf(result.total, take));
+  if (page > lastPageOf(result.total, take)) {
+    // Every read found fewer volunteers than its page needed. Never report a page that
+    // was not read: the caller records it as loaded and would not ask for it again.
+    throw new ActiveVolunteersChangedError();
+  }
 
   const volunteers = result.rows
     .filter((row) => row.role === "VOLUNTEER" && row.status === "ACTIVE" && row.deletedAt === null)
