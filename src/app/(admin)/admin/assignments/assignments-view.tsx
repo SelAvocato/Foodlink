@@ -11,20 +11,23 @@ import { Skeleton } from "@/components/shared/skeleton";
 import {
   ACCEPTED_LIMIT,
   REQUEST_TIMEOUT_MS,
-  VOLUNTEER_LIMIT,
+  VOLUNTEER_PAGE_SIZE,
+  VOLUNTEER_PREFETCH_TTL_MS,
+  VOLUNTEER_SEARCH_DEBOUNCE_MS,
   assignFailure,
   availabilityLine,
   detailFailure,
   donationCode,
-  filterVolunteers,
   isAwaitingAssignment,
   parseAcceptedListResponse,
   parseDetailResponse,
   parseVolunteersResponse,
+  volunteerPageCount,
+  volunteerSummary,
   type AcceptedRowView,
   type AssignmentsRoute,
   type DetailView,
-  type VolunteerView,
+  type VolunteersPage,
 } from "./assignments-logic";
 
 type ListState =
@@ -41,7 +44,7 @@ type DetailState =
 type VolunteersState =
   | { status: "loading" }
   | { status: "error" }
-  | { status: "ready"; volunteers: VolunteerView[] };
+  | { status: "ready"; data: VolunteersPage; query: string };
 
 type Banner = {
   tone: "success" | "warning" | "error";
@@ -85,9 +88,14 @@ async function loadDetail(donationId: string): Promise<DetailRead> {
   }
 }
 
-async function loadVolunteers(): Promise<VolunteerView[] | null> {
+async function loadVolunteers(query: string, page: number): Promise<VolunteersPage | null> {
+  const params = new URLSearchParams({
+    page: String(page),
+    pageSize: String(VOLUNTEER_PAGE_SIZE),
+  });
+  if (query !== "") params.set("q", query);
   try {
-    const response = await fetch(`/api/admin/volunteers?limit=${VOLUNTEER_LIMIT}`, {
+    const response = await fetch(`/api/admin/volunteers?${params.toString()}`, {
       cache: "no-store",
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     });
@@ -96,6 +104,16 @@ async function loadVolunteers(): Promise<VolunteerView[] | null> {
   } catch {
     return null;
   }
+}
+
+/** Identity of one volunteer request; the retry counter makes a retry a new one. */
+function volunteerRequestKey(query: string, page: number, retry: number): string {
+  return `${query}\u0000${page}\u0000${retry}`;
+}
+
+/** The single-entry prefetch cache: the search plus the page it holds. */
+function volunteerPrefetchKey(query: string, page: number): string {
+  return `${query}\u0000${page}\u0000prefetch`;
 }
 
 export function AssignmentsView({ route }: { route: AssignmentsRoute }) {
@@ -109,7 +127,10 @@ export function AssignmentsView({ route }: { route: AssignmentsRoute }) {
   const [detailRetry, setDetailRetry] = useState(0);
   const [volunteersState, setVolunteersState] = useState<VolunteersState>({ status: "loading" });
   const [volunteersRetry, setVolunteersRetry] = useState(0);
+  const [volunteersBusy, setVolunteersBusy] = useState(false);
   const [search, setSearch] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
+  const [page, setPage] = useState(1);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [assigned, setAssigned] = useState(false);
@@ -117,6 +138,8 @@ export function AssignmentsView({ route }: { route: AssignmentsRoute }) {
   const listRun = useRef(0);
   const detailRun = useRef(0);
   const volunteersRun = useRef(0);
+  const shownVolunteers = useRef<string | null>(null);
+  const prefetched = useRef<{ key: string; data: VolunteersPage; at: number } | null>(null);
 
   useEffect(() => {
     if (!isList) return;
@@ -148,28 +171,102 @@ export function AssignmentsView({ route }: { route: AssignmentsRoute }) {
     };
   }, [donationId, detailRetry]);
 
+  // The box updates at once; the request waits for a pause in typing.
+  useEffect(() => {
+    if (search === debouncedSearch) return;
+    const timer = setTimeout(() => {
+      setDebouncedSearch(search);
+      setPage(1);
+      setSelectedId(null);
+    }, VOLUNTEER_SEARCH_DEBOUNCE_MS);
+    return () => clearTimeout(timer);
+  }, [search, debouncedSearch]);
+
+  // A new search, a retry or another donation makes a prefetched page unusable.
+  useEffect(() => {
+    prefetched.current = null;
+    shownVolunteers.current = null;
+  }, [donationId, debouncedSearch, volunteersRetry]);
+
   useEffect(() => {
     if (donationId === null) return;
+
+    const query = debouncedSearch.trim();
+    const requestedKey = volunteerRequestKey(query, page, volunteersRetry);
+    if (shownVolunteers.current === requestedKey) return;
+
+    // Every run supersedes the replies and prefetches of the previous one.
     volunteersRun.current += 1;
     const mine = volunteersRun.current;
-    void loadVolunteers().then((volunteers) => {
-      if (volunteersRun.current !== mine) return;
-      setVolunteersState(
-        volunteers === null ? { status: "error" } : { status: "ready", volunteers },
+
+    function settle(data: VolunteersPage) {
+      shownVolunteers.current = volunteerRequestKey(query, data.page, volunteersRetry);
+      setVolunteersBusy(false);
+      setVolunteersState({ status: "ready", data, query });
+      if (data.page !== page) {
+        // The server clamped the request: show its page and not fetch it again.
+        setSelectedId(null);
+        setPage(data.page);
+        return;
+      }
+      setSelectedId((current) =>
+        current !== null && data.volunteers.some((row) => row.volunteerId === current)
+          ? current
+          : null,
       );
+      const nextPage = data.page + 1;
+      if (nextPage > volunteerPageCount(data.total, data.pageSize)) return;
+      const nextKey = volunteerPrefetchKey(query, nextPage);
+      const run = volunteersRun.current;
+      void loadVolunteers(query, nextPage).then((next) => {
+        if (volunteersRun.current !== run || next === null) return;
+        prefetched.current = { key: nextKey, data: next, at: Date.now() };
+      });
+    }
+
+    const cachedKey = volunteerPrefetchKey(query, page);
+    const cached = prefetched.current;
+    if (cached !== null && cached.key === cachedKey) {
+      prefetched.current = null;
+      if (Date.now() - cached.at < VOLUNTEER_PREFETCH_TTL_MS) {
+        settle(cached.data);
+        return;
+      }
+    }
+
+    setVolunteersBusy(true);
+    void loadVolunteers(query, page).then((data) => {
+      if (volunteersRun.current !== mine) return;
+      if (data === null) {
+        setVolunteersBusy(false);
+        setVolunteersState({ status: "error" });
+        return;
+      }
+      settle(data);
     });
     const runs = volunteersRun;
     return () => {
       runs.current += 1;
     };
-  }, [donationId, volunteersRetry]);
+  }, [donationId, debouncedSearch, page, volunteersRetry]);
 
   const ready = detailState.status === "ready" ? detailState.detail : null;
   const awaiting = ready !== null && isAwaitingAssignment(ready.status);
   const displayStatus = ready === null ? "" : assigned ? "ASSIGNED" : ready.status;
   const detailCode = donationId === null ? "" : donationCode(donationId);
-  const volunteerRows = volunteersState.status === "ready" ? volunteersState.volunteers : [];
-  const visible = filterVolunteers(volunteerRows, search);
+  const volunteers = volunteersState.status === "ready" ? volunteersState.data : null;
+  // The search the shown rows were loaded for; the empty state follows it, not the live box.
+  const volunteersQuery = volunteersState.status === "ready" ? volunteersState.query : "";
+  const volunteerRows = volunteers === null ? [] : volunteers.volunteers;
+  const volunteerTotal = volunteers === null ? 0 : volunteers.total;
+  const volunteerPage = volunteers === null ? page : volunteers.page;
+  const volunteerPageSize = volunteers === null ? VOLUNTEER_PAGE_SIZE : volunteers.pageSize;
+  const volunteerPages = volunteerPageCount(volunteerTotal, volunteerPageSize);
+  const summary = volunteerSummary({
+    page: volunteerPage,
+    total: volunteerTotal,
+    pageSize: volunteerPageSize,
+  });
 
   function retryList() {
     setListState({ status: "loading" });
@@ -188,6 +285,12 @@ export function AssignmentsView({ route }: { route: AssignmentsRoute }) {
     setBanner(null);
     setVolunteersState({ status: "loading" });
     setVolunteersRetry((value) => value + 1);
+  }
+
+  /** A page change never keeps a row selected from the old page. */
+  function changePage(next: number) {
+    setSelectedId(null);
+    setPage(next);
   }
 
   async function assign() {
@@ -439,7 +542,7 @@ export function AssignmentsView({ route }: { route: AssignmentsRoute }) {
                         The volunteer list could not be loaded. Check your connection and try again.
                       </FeedbackBanner>
                     </div>
-                  ) : volunteerRows.length === 0 ? (
+                  ) : volunteerTotal === 0 && volunteersQuery === "" ? (
                     <div className="mt-6">
                       <EmptyState title="No active volunteer is available yet" description="Active volunteers will appear here." />
                     </div>
@@ -449,22 +552,14 @@ export function AssignmentsView({ route }: { route: AssignmentsRoute }) {
                         type="search"
                         value={search}
                         disabled={busy || assigned}
-                        onChange={(event) => {
-                          const next = event.target.value;
-                          setSearch(next);
-                          if (
-                            selectedId !== null &&
-                            !filterVolunteers(volunteerRows, next).some((volunteer) => volunteer.volunteerId === selectedId)
-                          ) {
-                            setSelectedId(null);
-                          }
-                        }}
+                        onChange={(event) => setSearch(event.target.value)}
                         placeholder="Search volunteers by name"
                         aria-label="Search volunteers by name"
+                        maxLength={100}
                         className="mt-6 min-h-11 w-full rounded-lg bg-muted px-4 text-sm text-foreground placeholder:text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
                       />
                       <div role="radiogroup" aria-label="Active volunteers" className="mt-6 flex flex-col gap-4">
-                        {visible.map((volunteer) => {
+                        {volunteerRows.map((volunteer) => {
                           const selected = volunteer.volunteerId === selectedId;
                           return (
                             <label
@@ -491,10 +586,43 @@ export function AssignmentsView({ route }: { route: AssignmentsRoute }) {
                             </label>
                           );
                         })}
-                        {visible.length === 0 ? (
+                        {volunteerRows.length === 0 ? (
                           <p className="text-sm text-muted-foreground">No active volunteer matches that name.</p>
                         ) : null}
                       </div>
+                      {volunteerTotal > 0 ? (
+                        <nav
+                          aria-label="Volunteer pagination"
+                          className="mt-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"
+                        >
+                          <p className="text-sm text-muted-foreground">{summary}</p>
+                          {volunteerPages > 1 ? (
+                            <div className="flex items-center gap-2">
+                              <Button
+                                type="button"
+                                variant="outline"
+                                className="min-h-11 flex-1 sm:flex-none"
+                                disabled={volunteerPage <= 1 || busy || assigned || volunteersBusy}
+                                onClick={() => changePage(volunteerPage - 1)}
+                              >
+                                Previous
+                              </Button>
+                              <span className="shrink-0 text-sm text-muted-foreground">
+                                Page {volunteerPage} of {volunteerPages}
+                              </span>
+                              <Button
+                                type="button"
+                                variant="outline"
+                                className="min-h-11 flex-1 sm:flex-none"
+                                disabled={volunteerPage >= volunteerPages || busy || assigned || volunteersBusy}
+                                onClick={() => changePage(volunteerPage + 1)}
+                              >
+                                Next
+                              </Button>
+                            </div>
+                          ) : null}
+                        </nav>
+                      ) : null}
                     </>
                   )}
                 </>

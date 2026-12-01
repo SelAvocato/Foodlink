@@ -4,12 +4,13 @@ import {
   availabilityLine,
   detailFailure,
   donationCode,
-  filterVolunteers,
   isAwaitingAssignment,
   parseAcceptedListResponse,
   parseDetailResponse,
   parseDonationParam,
   parseVolunteersResponse,
+  volunteerPageCount,
+  volunteerSummary,
   type VolunteerView,
 } from "./assignments-logic";
 
@@ -64,37 +65,51 @@ function volunteer(overrides: Partial<VolunteerView> = {}): VolunteerView {
   };
 }
 
-describe("filterVolunteers", () => {
-  const rows = [
-    volunteer(),
-    volunteer({
-      volunteerId: "22222222-2222-4222-8222-222222222222",
-      fullName: "Carlo Dela Cruz",
-      availability: null,
-    }),
-    volunteer({
-      volunteerId: "33333333-3333-4333-8333-333333333333",
-      fullName: "Mika Santos",
-      availability: "Weekends",
-    }),
-  ];
-
-  it("matches case-insensitively", () => {
-    expect(filterVolunteers(rows, "ANA")).toEqual([rows[0]]);
-    expect(filterVolunteers(rows, "dela")).toEqual([rows[1]]);
+describe("volunteerPageCount", () => {
+  it("is at least one even with no rows", () => {
+    expect(volunteerPageCount(0)).toBe(1);
   });
 
-  it("trims the search", () => {
-    expect(filterVolunteers(rows, "   mika   ")).toEqual([rows[2]]);
+  it("rounds a partial last page up", () => {
+    expect(volunteerPageCount(1)).toBe(1);
+    expect(volunteerPageCount(10)).toBe(1);
+    expect(volunteerPageCount(11)).toBe(2);
+    expect(volunteerPageCount(24)).toBe(3);
   });
 
-  it("returns every row for an empty search", () => {
-    expect(filterVolunteers(rows, "")).toEqual(rows);
-    expect(filterVolunteers(rows, "   ")).toEqual(rows);
+  it("honours a custom page size", () => {
+    expect(volunteerPageCount(24, 25)).toBe(1);
+    expect(volunteerPageCount(24, 5)).toBe(5);
   });
 
-  it("returns nothing when no name matches", () => {
-    expect(filterVolunteers(rows, "nobody")).toEqual([]);
+  it("falls back to one page on nonsense input", () => {
+    expect(volunteerPageCount(-3)).toBe(1);
+    expect(volunteerPageCount(24, 0)).toBe(1);
+    expect(volunteerPageCount(Number.NaN)).toBe(1);
+    expect(volunteerPageCount(24, Number.POSITIVE_INFINITY)).toBe(1);
+  });
+});
+
+describe("volunteerSummary", () => {
+  it("writes the first and last row of the page", () => {
+    expect(volunteerSummary({ page: 1, total: 24 })).toBe("Showing 1–10 of 24");
+    expect(volunteerSummary({ page: 2, total: 24 })).toBe("Showing 11–20 of 24");
+  });
+
+  it("stops the last page at the total", () => {
+    expect(volunteerSummary({ page: 3, total: 24 })).toBe("Showing 21–24 of 24");
+  });
+
+  it("writes zeros when nothing matches", () => {
+    expect(volunteerSummary({ page: 1, total: 0 })).toBe("Showing 0–0 of 0");
+  });
+
+  it("clamps a page past the end to the last page", () => {
+    expect(volunteerSummary({ page: 9, total: 24 })).toBe("Showing 21–24 of 24");
+  });
+
+  it("uses the given page size", () => {
+    expect(volunteerSummary({ page: 2, total: 24, pageSize: 5 })).toBe("Showing 6–10 of 24");
   });
 });
 
@@ -157,32 +172,59 @@ describe("parseAcceptedListResponse", () => {
 });
 
 describe("parseVolunteersResponse", () => {
-  const row = {
-    volunteerId: "11111111-1111-4111-8111-111111111111",
-    fullName: "Ana Reyes",
-    availability: "Weekday afternoons",
+  const row = volunteer();
+  const pageBody = {
+    volunteers: [row, { ...row, availability: null }],
+    total: 24,
+    page: 2,
+    pageSize: 10,
   };
 
-  it("parses the volunteer answer into rows", () => {
-    expect(parseVolunteersResponse({ volunteers: [row, { ...row, availability: null }] })).toEqual([
-      row,
-      { ...row, availability: null },
-    ]);
+  it("parses one page with its total, served page and page size", () => {
+    expect(parseVolunteersResponse(pageBody)).toEqual(pageBody);
   });
 
-  it("accepts an empty list", () => {
-    expect(parseVolunteersResponse({ volunteers: [] })).toEqual([]);
+  it("accepts an empty page", () => {
+    expect(parseVolunteersResponse({ volunteers: [], total: 0, page: 1, pageSize: 10 })).toEqual({
+      volunteers: [],
+      total: 0,
+      page: 1,
+      pageSize: 10,
+    });
   });
 
   it("refuses a missing key", () => {
-    const missing = { ...row };
-    delete (missing as Partial<typeof row>).fullName;
-    expect(parseVolunteersResponse({ volunteers: [missing] })).toBeNull();
+    const missingName = { ...row };
+    delete (missingName as Partial<typeof row>).fullName;
+    expect(parseVolunteersResponse({ ...pageBody, volunteers: [missingName] })).toBeNull();
+
+    for (const key of ["total", "page", "pageSize"] as const) {
+      const missing = { ...pageBody };
+      delete (missing as Partial<typeof pageBody>)[key];
+      expect(parseVolunteersResponse(missing)).toBeNull();
+    }
   });
 
-  it("refuses a wrong type", () => {
-    expect(parseVolunteersResponse({ volunteers: [{ ...row, availability: 5 }] })).toBeNull();
-    expect(parseVolunteersResponse({ volunteers: null })).toBeNull();
+  it("refuses a wrong type or an out-of-range number", () => {
+    expect(
+      parseVolunteersResponse({ ...pageBody, volunteers: [{ ...row, availability: 5 }] }),
+    ).toBeNull();
+    expect(parseVolunteersResponse({ ...pageBody, volunteers: null })).toBeNull();
+    expect(parseVolunteersResponse({ ...pageBody, total: -1 })).toBeNull();
+    expect(parseVolunteersResponse({ ...pageBody, total: 1.5 })).toBeNull();
+    expect(parseVolunteersResponse({ ...pageBody, page: 0 })).toBeNull();
+    expect(parseVolunteersResponse({ ...pageBody, pageSize: 0 })).toBeNull();
+  });
+
+  it("refuses the old body without the page fields", () => {
+    expect(parseVolunteersResponse({ volunteers: [row] })).toBeNull();
+    expect(parseVolunteersResponse({ volunteers: [] })).toBeNull();
+  });
+
+  it("refuses a body that is not the page shape", () => {
+    expect(parseVolunteersResponse(null)).toBeNull();
+    expect(parseVolunteersResponse("nope")).toBeNull();
+    expect(parseVolunteersResponse([pageBody])).toBeNull();
   });
 });
 
