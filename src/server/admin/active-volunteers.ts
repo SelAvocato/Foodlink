@@ -1,4 +1,7 @@
-import type { AdminActiveVolunteerItem } from "@/contracts/admin-active-volunteers";
+import type {
+  AdminActiveVolunteerItem,
+  AdminActiveVolunteersResponse,
+} from "@/contracts/admin-active-volunteers";
 import type { AccountStatus, Role } from "@/contracts/enums";
 
 /** What the Prisma store selects; the service re-checks the assign conditions. */
@@ -11,9 +14,22 @@ export interface ActiveVolunteerRow {
   deletedAt: Date | null;
 }
 
+/** One page request; the search is a name substring, nothing else. */
+export interface ActiveVolunteersQuery {
+  nameQuery?: string;
+  skip: number;
+  take: number;
+}
+
+/** One page of rows plus the total over the same filter. */
+export interface ActiveVolunteersPage {
+  rows: ActiveVolunteerRow[];
+  total: number;
+}
+
 export interface ActiveVolunteersStore {
-  /** ACTIVE, non-deleted volunteers ordered by full name then id, at most `limit`. */
-  findActiveVolunteers(limit: number): Promise<ActiveVolunteerRow[]>;
+  /** ACTIVE, non-deleted volunteers ordered by full name then id, one page. */
+  findActiveVolunteers(input: ActiveVolunteersQuery): Promise<ActiveVolunteersPage>;
 }
 
 /** Code-point order, so the list does not depend on the runtime locale. */
@@ -28,22 +44,44 @@ function compareText(a: string, b: string): number {
  * verified the Admin role. The conditions are the ones transitionDonation checks
  * before an assignment (role VOLUNTEER, status ACTIVE, not soft-deleted); the
  * store filters them too and the service re-checks so a misbehaving store cannot
- * widen the list. The store orders by full name then id; the service sorts the
- * same way and trims to the limit.
+ * widen the list. The search and the paging are done in the store; the service
+ * sorts the page the same way and trims it to the page size. A page past the end
+ * is served as the last page, and the response names the page actually returned.
  */
 export async function listActiveVolunteers(
   deps: { store: ActiveVolunteersStore },
-  input: { limit: number },
-): Promise<AdminActiveVolunteerItem[]> {
-  const rows = await deps.store.findActiveVolunteers(input.limit);
+  input: { q?: string; page: number; pageSize: number },
+): Promise<AdminActiveVolunteersResponse> {
+  const take = input.pageSize;
+  let skip = (input.page - 1) * take;
+  let page = input.page;
+  let result = await deps.store.findActiveVolunteers({
+    nameQuery: input.q,
+    skip,
+    take,
+  });
 
-  return rows
+  if (input.page > 1 && skip >= result.total) {
+    page = Math.max(1, Math.ceil(result.total / take));
+    skip = (page - 1) * take;
+    result = await deps.store.findActiveVolunteers({
+      nameQuery: input.q,
+      skip,
+      take,
+    });
+  }
+
+  const volunteers = result.rows
     .filter((row) => row.role === "VOLUNTEER" && row.status === "ACTIVE" && row.deletedAt === null)
     .sort((a, b) => compareText(a.fullName, b.fullName) || compareText(a.id, b.id))
-    .slice(0, input.limit)
-    .map((row) => ({
-      volunteerId: row.id,
-      fullName: row.fullName,
-      availability: row.availability,
-    }));
+    .slice(0, take)
+    .map(
+      (row): AdminActiveVolunteerItem => ({
+        volunteerId: row.id,
+        fullName: row.fullName,
+        availability: row.availability,
+      }),
+    );
+
+  return { volunteers, total: result.total, page, pageSize: take };
 }
