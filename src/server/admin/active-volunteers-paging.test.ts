@@ -29,6 +29,20 @@ function fakeStore(all: ActiveVolunteerRow[]) {
   return { store, calls };
 }
 
+function scriptedStore(totals: number[]) {
+  const calls: ActiveVolunteersQuery[] = [];
+  const store: ActiveVolunteersStore = {
+    async findActiveVolunteers(input) {
+      calls.push(input);
+      const total = totals[Math.min(calls.length - 1, totals.length - 1)] ?? 0;
+      const count = Math.max(0, Math.min(input.take, total - input.skip));
+      const rows = Array.from({ length: count }, (_, i) => row(input.skip + i + 1));
+      return { rows, total };
+    },
+  };
+  return { store, calls };
+}
+
 describe("listActiveVolunteers paging", () => {
   it("returns page 1 with no rows when nothing matches, even if a later page was asked for", async () => {
     const { store } = fakeStore([]);
@@ -56,5 +70,21 @@ describe("listActiveVolunteers paging", () => {
     const { store, calls } = fakeStore([row(1)]);
     await listActiveVolunteers({ store }, { q: "Ana", page: 1, pageSize: 10 });
     expect(calls[0]?.nameQuery).toBe("Ana");
+  });
+
+  it("re-checks the page against the total of every read when the total shrinks", async () => {
+    const { store, calls } = scriptedStore([21, 20, 20]);
+    const result = await listActiveVolunteers({ store }, { page: 4, pageSize: 10 });
+    expect(calls.map((call) => call.skip)).toEqual([30, 20, 10]);
+    expect(result.page).toBe(2);
+    expect(result.total).toBe(20);
+    expect(result.volunteers).toHaveLength(10);
+  });
+
+  it("stops after three reads even if the total keeps shrinking", async () => {
+    const { store, calls } = scriptedStore([80, 60, 40]);
+    const result = await listActiveVolunteers({ store }, { page: 10, pageSize: 10 });
+    expect(calls).toHaveLength(3);
+    expect(result).toEqual({ volunteers: [], total: 40, page: 4, pageSize: 10 });
   });
 });

@@ -39,6 +39,14 @@ function compareText(a: string, b: string): number {
   return 0;
 }
 
+/** At most this many store reads per request while the total keeps shrinking. */
+const MAX_PAGE_READS = 3;
+
+/** The last page that exists for a total, never below one. */
+function lastPageOf(total: number, pageSize: number): number {
+  return Math.max(1, Math.ceil(total / pageSize));
+}
+
 /**
  * Admin-wide list, so there is no ownership check here: the route has already
  * verified the Admin role. The conditions are the ones transitionDonation checks
@@ -53,23 +61,26 @@ export async function listActiveVolunteers(
   input: { q?: string; page: number; pageSize: number },
 ): Promise<AdminActiveVolunteersResponse> {
   const take = input.pageSize;
-  let skip = (input.page - 1) * take;
   let page = input.page;
   let result = await deps.store.findActiveVolunteers({
     nameQuery: input.q,
-    skip,
+    skip: (page - 1) * take,
     take,
   });
 
-  if (input.page > 1 && skip >= result.total) {
-    page = Math.max(1, Math.ceil(result.total / take));
-    skip = (page - 1) * take;
+  // The total can shrink between two reads, so every read re-checks the page against
+  // the total it just returned. At most MAX_PAGE_READS reads are made.
+  for (let reads = 1; reads < MAX_PAGE_READS; reads += 1) {
+    const last = lastPageOf(result.total, take);
+    if (page <= last) break;
+    page = last;
     result = await deps.store.findActiveVolunteers({
       nameQuery: input.q,
-      skip,
+      skip: (page - 1) * take,
       take,
     });
   }
+  page = Math.min(page, lastPageOf(result.total, take));
 
   const volunteers = result.rows
     .filter((row) => row.role === "VOLUNTEER" && row.status === "ACTIVE" && row.deletedAt === null)
