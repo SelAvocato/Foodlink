@@ -257,6 +257,14 @@ export function AssignmentsView({ route }: { route: AssignmentsRoute }) {
   const volunteers = volunteersState.status === "ready" ? volunteersState.data : null;
   // The search the shown rows were loaded for; the empty state follows it, not the live box.
   const volunteersQuery = volunteersState.status === "ready" ? volunteersState.query : "";
+  // The rows on screen belong to the request that produced them. While a newer search or
+  // page is typed or loading, picking a row or assigning would act on rows about to go.
+  const volunteersPending =
+    volunteers === null ||
+    volunteersBusy ||
+    search.trim() !== debouncedSearch.trim() ||
+    volunteersQuery !== debouncedSearch.trim() ||
+    volunteers.page !== page;
   const volunteerRows = volunteers === null ? [] : volunteers.volunteers;
   const volunteerTotal = volunteers === null ? 0 : volunteers.total;
   const volunteerPage = volunteers === null ? page : volunteers.page;
@@ -294,7 +302,7 @@ export function AssignmentsView({ route }: { route: AssignmentsRoute }) {
   }
 
   async function assign() {
-    if (donationId === null || selectedId === null || busy || assigned || !awaiting) return;
+    if (donationId === null || selectedId === null || busy || assigned || volunteersPending || !awaiting) return;
     setBusy(true);
     setBanner(null);
     try {
@@ -572,7 +580,7 @@ export function AssignmentsView({ route }: { route: AssignmentsRoute }) {
                                   name="volunteer"
                                   value={volunteer.volunteerId}
                                   checked={selected}
-                                  disabled={busy || assigned}
+                                  disabled={busy || assigned || volunteersPending}
                                   onChange={() => setSelectedId(volunteer.volunteerId)}
                                   className="size-4 accent-primary"
                                 />
@@ -631,7 +639,7 @@ export function AssignmentsView({ route }: { route: AssignmentsRoute }) {
                 <div className="mt-8 pt-4 sm:pt-8">
                   <Button
                     type="button"
-                    disabled={selectedId === null || busy || assigned || volunteersState.status !== "ready"}
+                    disabled={selectedId === null || busy || assigned || volunteersPending || volunteersState.status !== "ready"}
                     onClick={() => void assign()}
                     className="min-h-11 w-full sm:w-auto sm:min-w-[210px]"
                   >
