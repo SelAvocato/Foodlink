@@ -10,7 +10,7 @@ export function Timeline({ steps }: { steps: TimelineStep[] }) {
       {steps.map((s, i) => (
         <li key={s.title} className="relative flex gap-4 pb-[54px] last:pb-0">
           {i < steps.length - 1 ? (
-            <span aria-hidden className={cn("absolute bottom-0 left-[11px] top-6 w-0.5", s.done ? "bg-primary" : "bg-border")} />
+            <span aria-hidden className={cn("absolute bottom-0 left-[11px] top-6 w-0.5", s.done && steps[i + 1]?.done ? "bg-primary" : "bg-border")} />
           ) : null}
           <span
             aria-hidden
