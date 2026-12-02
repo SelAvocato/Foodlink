@@ -26,11 +26,11 @@ export async function GET(request: Request) {
       );
     }
 
-    const volunteers = await listActiveVolunteers(
+    const result = await listActiveVolunteers(
       { store: prismaActiveVolunteersStore },
-      { limit: parsed.data.limit },
+      { q: parsed.data.q, page: parsed.data.page, pageSize: parsed.data.pageSize },
     );
-    return NextResponse.json({ volunteers }, { status: 200 });
+    return NextResponse.json(result, { status: 200 });
   } catch (error) {
     if (error instanceof AuthorizationError) {
       return authErrorResponse(error);
