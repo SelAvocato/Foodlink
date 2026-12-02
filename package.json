@@ -57,5 +57,8 @@
   },
   "engines": {
     "node": "26.x"
+  },
+  "overrides": {
+    "effect": "3.22.5"
   }
 }
