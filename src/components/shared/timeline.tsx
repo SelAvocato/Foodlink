@@ -48,7 +48,7 @@ export function Timeline({ steps }: { steps: TimelineStep[] }) {
 
   return (
     <>
-      <ol>
+      <ol className="isolate">
         {steps.map((s, i) => {
           const images = s.images ?? [];
           return (
