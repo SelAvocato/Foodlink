@@ -27,7 +27,7 @@ import {
   statusTone,
   trackingActions,
   volunteerText,
-  type TrackingReport,
+  type TrackingResponse,
 } from "./tracking-logic";
 import { TrackingView } from "./tracking-view";
 
@@ -45,10 +45,10 @@ type QrLabel = {
   pickupLines: string[];
 };
 
-/** The report for `id`; status null means the request never completed (timeout/network). */
+/** The report and photos for `id`; status null means the request never completed (timeout/network). */
 async function loadReport(
   id: string,
-): Promise<{ status: number | null; report: TrackingReport | null }> {
+): Promise<{ status: number | null; parsed: TrackingResponse | null }> {
   try {
     // The signal also covers the body read below.
     const response = await fetch(`/api/donor/donations/${encodeURIComponent(id)}`, {
@@ -57,9 +57,9 @@ async function loadReport(
     });
     // An unreadable body keeps its status: a 404 must still read as "not found".
     const body = (await response.json().catch(() => null)) as unknown;
-    return { status: response.status, report: parseTrackingResponse(body) };
+    return { status: response.status, parsed: parseTrackingResponse(body) };
   } catch {
-    return { status: null, report: null };
+    return { status: null, parsed: null };
   }
 }
 
@@ -84,7 +84,7 @@ export function TrackingScreen({ id }: { id: string }) {
     void loadReport(id).then((result) => {
       if (loadRunRef.current !== mine) return;
       setNowMs(Date.now());
-      setAnswer({ key: `${id}|${attempt}`, decision: classifyLoad(result.status, result.report) });
+      setAnswer({ key: `${id}|${attempt}`, decision: classifyLoad(result.status, result.parsed) });
     });
     const runs = loadRunRef;
     return () => {
@@ -190,6 +190,7 @@ export function TrackingScreen({ id }: { id: string }) {
     );
   } else {
     const report = decision.report;
+    const photos = decision.photos;
     const now = new Date(nowMs); // Ticks every 30 s; the countdown turns null once the window ends.
     const portions = report.donation.portions ?? 0;
     const category = report.donation.category ?? "";
@@ -211,7 +212,7 @@ export function TrackingScreen({ id }: { id: string }) {
         crumbs={crumbs}
         statusLabel={statusLabel(report.donation.status)}
         statusTone={statusTone(report.donation.status)}
-        journey={buildJourney(report, TIME_ZONE)}
+        journey={buildJourney(report, photos, TIME_ZONE)}
         pickup={{
           windowText,
           address,

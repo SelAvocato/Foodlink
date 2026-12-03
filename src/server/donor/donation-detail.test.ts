@@ -1,17 +1,48 @@
-import { describe, expect, it } from "vitest";
-import type { DonorDonationDetailStore } from "./donation-detail";
+import { describe, expect, it, vi } from "vitest";
+import type {
+  DonationPhotoKeys,
+  DonorDonationDetailStorage,
+  DonorDonationDetailStore,
+} from "./donation-detail";
 import { getDonorDonationDetail } from "./donation-detail";
 
 const DONATION_ID = "11111111-1111-4111-8111-111111111111";
 const DONOR_ID = "donor-1";
+const PICKUP_KEY = "pickup/22222222-2222-4222-8222-222222222222.jpg";
+const HANDOVER_KEY = "handover/33333333-3333-4333-8333-333333333333.jpg";
+const DISTRIBUTION_KEY_1 = "handover/44444444-4444-4444-8444-444444444444.jpg";
+const DISTRIBUTION_KEY_2 = "handover/55555555-5555-4555-8555-555555555555.jpg";
+
+function emptyKeys(): DonationPhotoKeys {
+  return { pickup: null, handover: null, distribution: [] };
+}
 
 class FakeDetailStore implements DonorDonationDetailStore {
   report: unknown = null;
+  photoKeys: DonationPhotoKeys = emptyKeys();
   calls: [string, string][] = [];
+  photoCalls: string[] = [];
 
   async findReport(donationId: string, donorId: string): Promise<unknown> {
     this.calls.push([donationId, donorId]);
     return this.report;
+  }
+
+  async findPhotoKeys(donationId: string): Promise<DonationPhotoKeys> {
+    this.photoCalls.push(donationId);
+    return this.photoKeys;
+  }
+}
+
+/** Signs by call order, so the returned URL never contains the storage key. */
+class FakeStorage implements DonorDonationDetailStorage {
+  calls: { key: string; seconds: number }[] = [];
+  failKeys = new Set<string>();
+
+  async getSignedUrl(key: string, seconds = 300): Promise<string> {
+    this.calls.push({ key, seconds });
+    if (this.failKeys.has(key)) throw new Error(`signing failed for ${key}`);
+    return `https://signed.example/photo/${this.calls.length}?token=fake`;
   }
 }
 
@@ -29,12 +60,17 @@ function report(overrides: Record<string, unknown> = {}) {
 describe("getDonorDonationDetail", () => {
   it("returns the report and sends the donation id and the donor id to the store", async () => {
     const store = new FakeDetailStore();
+    const storage = new FakeStorage();
     store.report = report();
 
-    const result = await getDonorDonationDetail({ store }, { donationId: DONATION_ID, donorId: DONOR_ID });
+    const result = await getDonorDonationDetail({ store, storage }, { donationId: DONATION_ID, donorId: DONOR_ID });
 
     expect(store.calls).toEqual([[DONATION_ID, DONOR_ID]]);
-    expect(result).toEqual({ ok: true, report: report() });
+    expect(result).toEqual({
+      ok: true,
+      report: report(),
+      photos: { pickup: null, handover: null, distribution: [] },
+    });
     // A report that never had the two Admin-only keys comes back exactly as before.
     expect(result.ok).toBe(true);
     if (result.ok) {
@@ -48,12 +84,15 @@ describe("getDonorDonationDetail", () => {
     ["undefined", undefined],
   ])("answers NOT_FOUND when the store returns %s", async (_label, value) => {
     const store = new FakeDetailStore();
+    const storage = new FakeStorage();
     store.report = value;
 
-    expect(await getDonorDonationDetail({ store }, { donationId: DONATION_ID, donorId: DONOR_ID })).toEqual({
-      ok: false,
-      error: "NOT_FOUND",
-    });
+    expect(
+      await getDonorDonationDetail({ store, storage }, { donationId: DONATION_ID, donorId: DONOR_ID }),
+    ).toEqual({ ok: false, error: "NOT_FOUND" });
+    // Neither the photos read nor signing runs for a missing or foreign donation.
+    expect(store.photoCalls).toEqual([]);
+    expect(storage.calls).toEqual([]);
   });
 
   it.each([
@@ -68,15 +107,19 @@ describe("getDonorDonationDetail", () => {
     ],
   ])("throws for a malformed report: %s", async (_label, malformed) => {
     const store = new FakeDetailStore();
+    const storage = new FakeStorage();
     store.report = malformed;
 
     await expect(
-      getDonorDonationDetail({ store }, { donationId: DONATION_ID, donorId: DONOR_ID }),
+      getDonorDonationDetail({ store, storage }, { donationId: DONATION_ID, donorId: DONOR_ID }),
     ).rejects.toThrow("The donation report has an unexpected shape.");
+    expect(store.photoCalls).toEqual([]);
+    expect(storage.calls).toEqual([]);
   });
 
   it("removes note and metadata from every timeline entry and keeps type, from, to, at", async () => {
     const store = new FakeDetailStore();
+    const storage = new FakeStorage();
     store.report = report({
       timeline: [
         {
@@ -98,7 +141,7 @@ describe("getDonorDonationDetail", () => {
       ],
     });
 
-    const result = await getDonorDonationDetail({ store }, { donationId: DONATION_ID, donorId: DONOR_ID });
+    const result = await getDonorDonationDetail({ store, storage }, { donationId: DONATION_ID, donorId: DONOR_ID });
 
     expect(result.ok).toBe(true);
     if (result.ok) {
@@ -114,6 +157,7 @@ describe("getDonorDonationDetail", () => {
 
   it("removes assignments and incidents even when the function returns them", async () => {
     const store = new FakeDetailStore();
+    const storage = new FakeStorage();
     // What the report would look like if the function stopped gating both by role.
     store.report = report({
       assignments: [
@@ -124,7 +168,7 @@ describe("getDonorDonationDetail", () => {
       ],
     });
 
-    const result = await getDonorDonationDetail({ store }, { donationId: DONATION_ID, donorId: DONOR_ID });
+    const result = await getDonorDonationDetail({ store, storage }, { donationId: DONATION_ID, donorId: DONOR_ID });
 
     expect(result.ok).toBe(true);
     if (result.ok) {
@@ -139,9 +183,10 @@ describe("getDonorDonationDetail", () => {
 
   it("removes assignments and incidents when the function returns them as null", async () => {
     const store = new FakeDetailStore();
+    const storage = new FakeStorage();
     store.report = report({ assignments: null, incidents: null });
 
-    const result = await getDonorDonationDetail({ store }, { donationId: DONATION_ID, donorId: DONOR_ID });
+    const result = await getDonorDonationDetail({ store, storage }, { donationId: DONATION_ID, donorId: DONOR_ID });
 
     expect(result.ok).toBe(true);
     if (result.ok) {
@@ -152,6 +197,7 @@ describe("getDonorDonationDetail", () => {
 
   it("keeps every other report key unchanged", async () => {
     const store = new FakeDetailStore();
+    const storage = new FakeStorage();
     const stored = report({
       pickup: {
         address: "12 Mabini St, Quezon City",
@@ -168,7 +214,7 @@ describe("getDonorDonationDetail", () => {
     });
     store.report = stored;
 
-    const result = await getDonorDonationDetail({ store }, { donationId: DONATION_ID, donorId: DONOR_ID });
+    const result = await getDonorDonationDetail({ store, storage }, { donationId: DONATION_ID, donorId: DONOR_ID });
 
     // Everything survives except the two Admin-only keys and the timeline's note.
     const expected: Record<string, unknown> = { ...stored };
@@ -178,11 +224,16 @@ describe("getDonorDonationDetail", () => {
       { type: "POSTED", from: "SCREENED", to: "POSTED", at: "2026-11-13T08:00:00.000Z" },
     ];
 
-    expect(result).toEqual({ ok: true, report: expected });
+    expect(result).toEqual({
+      ok: true,
+      report: expected,
+      photos: { pickup: null, handover: null, distribution: [] },
+    });
   });
 
   it("returns a report without a timeline unchanged", async () => {
     const store = new FakeDetailStore();
+    const storage = new FakeStorage();
     const stored = {
       generated_at: "2026-11-13T09:00:00.000Z",
       donation: { id: DONATION_ID, food_name: "Chicken adobo", status: "POSTED" },
@@ -190,18 +241,131 @@ describe("getDonorDonationDetail", () => {
     };
     store.report = stored;
 
-    const result = await getDonorDonationDetail({ store }, { donationId: DONATION_ID, donorId: DONOR_ID });
+    const result = await getDonorDonationDetail({ store, storage }, { donationId: DONATION_ID, donorId: DONOR_ID });
 
-    expect(result).toEqual({ ok: true, report: stored });
+    expect(result).toEqual({
+      ok: true,
+      report: stored,
+      photos: { pickup: null, handover: null, distribution: [] },
+    });
   });
 
   it("leaves a timeline that is not an array untouched", async () => {
     const store = new FakeDetailStore();
+    const storage = new FakeStorage();
     const stored = report({ timeline: "not-an-array" });
     store.report = stored;
 
-    const result = await getDonorDonationDetail({ store }, { donationId: DONATION_ID, donorId: DONOR_ID });
+    const result = await getDonorDonationDetail({ store, storage }, { donationId: DONATION_ID, donorId: DONOR_ID });
 
-    expect(result).toEqual({ ok: true, report: stored });
+    expect(result).toEqual({
+      ok: true,
+      report: stored,
+      photos: { pickup: null, handover: null, distribution: [] },
+    });
+  });
+
+  it("signs every stored photo with the default lifetime, in list order", async () => {
+    const store = new FakeDetailStore();
+    const storage = new FakeStorage();
+    store.report = report();
+    store.photoKeys = {
+      pickup: PICKUP_KEY,
+      handover: HANDOVER_KEY,
+      distribution: [DISTRIBUTION_KEY_1, DISTRIBUTION_KEY_2],
+    };
+
+    const result = await getDonorDonationDetail({ store, storage }, { donationId: DONATION_ID, donorId: DONOR_ID });
+
+    expect(store.photoCalls).toEqual([DONATION_ID]);
+    expect(storage.calls).toEqual([
+      { key: PICKUP_KEY, seconds: 300 },
+      { key: HANDOVER_KEY, seconds: 300 },
+      { key: DISTRIBUTION_KEY_1, seconds: 300 },
+      { key: DISTRIBUTION_KEY_2, seconds: 300 },
+    ]);
+    expect(result).toEqual({
+      ok: true,
+      report: report(),
+      photos: {
+        pickup: "https://signed.example/photo/1?token=fake",
+        handover: "https://signed.example/photo/2?token=fake",
+        distribution: [
+          "https://signed.example/photo/3?token=fake",
+          "https://signed.example/photo/4?token=fake",
+        ],
+      },
+    });
+  });
+
+  it("does not call storage when the donation has no photos", async () => {
+    const store = new FakeDetailStore();
+    const storage = new FakeStorage();
+    store.report = report();
+
+    const result = await getDonorDonationDetail({ store, storage }, { donationId: DONATION_ID, donorId: DONOR_ID });
+
+    expect(storage.calls).toEqual([]);
+    expect(result).toEqual({
+      ok: true,
+      report: report(),
+      photos: { pickup: null, handover: null, distribution: [] },
+    });
+  });
+
+  it("leaves out a photo that fails to sign and still returns the rest", async () => {
+    const store = new FakeDetailStore();
+    const storage = new FakeStorage();
+    store.report = report();
+    store.photoKeys = {
+      pickup: PICKUP_KEY,
+      handover: HANDOVER_KEY,
+      distribution: [DISTRIBUTION_KEY_1, DISTRIBUTION_KEY_2],
+    };
+    storage.failKeys = new Set([PICKUP_KEY, DISTRIBUTION_KEY_2]);
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    try {
+      const result = await getDonorDonationDetail(
+        { store, storage },
+        { donationId: DONATION_ID, donorId: DONOR_ID },
+      );
+
+      expect(result).toEqual({
+        ok: true,
+        report: report(),
+        photos: {
+          pickup: null,
+          handover: "https://signed.example/photo/2?token=fake",
+          distribution: ["https://signed.example/photo/3?token=fake"],
+        },
+      });
+      // One log line per failed key, with the donation id and no key or message.
+      expect(consoleError).toHaveBeenCalledTimes(2);
+      const logged = JSON.stringify(consoleError.mock.calls);
+      expect(logged).not.toContain(PICKUP_KEY);
+      expect(logged).not.toContain(DISTRIBUTION_KEY_2);
+      expect(logged).not.toContain("signing failed");
+    } finally {
+      consoleError.mockRestore();
+    }
+  });
+
+  it("never puts a storage key in the result", async () => {
+    const store = new FakeDetailStore();
+    const storage = new FakeStorage();
+    store.report = report();
+    store.photoKeys = {
+      pickup: PICKUP_KEY,
+      handover: HANDOVER_KEY,
+      distribution: [DISTRIBUTION_KEY_1, DISTRIBUTION_KEY_2],
+    };
+
+    const result = await getDonorDonationDetail({ store, storage }, { donationId: DONATION_ID, donorId: DONOR_ID });
+
+    const returned = JSON.stringify(result);
+    for (const key of [PICKUP_KEY, HANDOVER_KEY, DISTRIBUTION_KEY_1, DISTRIBUTION_KEY_2]) {
+      expect(returned).not.toContain(key);
+    }
   });
 });

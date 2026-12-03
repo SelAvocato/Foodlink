@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { DonationStatus } from "@/contracts/enums";
-import type { TrackingReport } from "./tracking-logic";
+import type { DonorDonationPhotos } from "@/contracts/donor-donation-detail";
+import type { TrackingReport, TrackingResponse } from "./tracking-logic";
 import {
   CANCEL_FAILURE_MESSAGE,
   classifyCancel,
@@ -30,6 +31,13 @@ function report(): TrackingReport {
   };
 }
 
+const NO_PHOTOS: DonorDonationPhotos = { pickup: null, handover: null, distribution: [] };
+
+/** The parsed route body classifyLoad can be handed; photos default to none. */
+function parsed(photos: DonorDonationPhotos = NO_PHOTOS): TrackingResponse {
+  return { report: report(), photos };
+}
+
 describe("classifyLoad", () => {
   it("reads 404 and 400 as not found", () => {
     expect(classifyLoad(404, null)).toEqual({ kind: "not-found" });
@@ -37,12 +45,18 @@ describe("classifyLoad", () => {
   });
 
   it("reads 404 as not found even when a report arrived", () => {
-    expect(classifyLoad(404, report())).toEqual({ kind: "not-found" });
+    expect(classifyLoad(404, parsed())).toEqual({ kind: "not-found" });
   });
 
-  it("is ready on a 2xx answer that carries a report", () => {
-    const parsed = report();
-    expect(classifyLoad(200, parsed)).toEqual({ kind: "ready", report: parsed });
+  it("is ready on a 2xx answer that carries a report and photos", () => {
+    const photos: DonorDonationPhotos = {
+      pickup: "https://signed.example/pickup",
+      handover: null,
+      distribution: ["https://signed.example/distribution-1"],
+    };
+    const body = parsed(photos);
+
+    expect(classifyLoad(200, body)).toEqual({ kind: "ready", report: body.report, photos });
   });
 
   it("is an error when a 2xx answer carries no report", () => {
@@ -51,7 +65,7 @@ describe("classifyLoad", () => {
 
   it("is an error for every other status, including auth failures", () => {
     for (const status of [401, 403, 409, 500, 503]) {
-      expect(classifyLoad(status, report())).toEqual({ kind: "error" });
+      expect(classifyLoad(status, parsed())).toEqual({ kind: "error" });
     }
   });
 
