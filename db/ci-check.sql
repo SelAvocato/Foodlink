@@ -5,8 +5,8 @@ BEGIN
   SELECT count(*) INTO actual
   FROM pg_tables
   WHERE schemaname = 'public' AND tablename <> '_prisma_migrations';
-  IF actual <> 35 THEN
-    RAISE EXCEPTION 'tables: expected 35, got %', actual;
+  IF actual <> 36 THEN
+    RAISE EXCEPTION 'tables: expected 36, got %', actual;
   END IF;
 
   SELECT count(*) INTO actual FROM pg_views WHERE schemaname = 'public';
@@ -42,8 +42,8 @@ BEGIN
   SELECT count(*) INTO actual
   FROM pg_indexes
   WHERE schemaname = 'public' AND tablename <> '_prisma_migrations';
-  IF actual <> 119 THEN
-    RAISE EXCEPTION 'indexes: expected 119, got %', actual;
+  IF actual <> 121 THEN
+    RAISE EXCEPTION 'indexes: expected 121, got %', actual;
   END IF;
 
   SELECT count(*) INTO actual
@@ -58,8 +58,8 @@ BEGIN
   FROM pg_constraint c
   JOIN pg_namespace n ON n.oid = c.connamespace
   WHERE n.nspname = 'public' AND c.contype = 'c';
-  IF actual <> 73 THEN
-    RAISE EXCEPTION 'check_constraints: expected 73, got %', actual;
+  IF actual <> 74 THEN
+    RAISE EXCEPTION 'check_constraints: expected 74, got %', actual;
   END IF;
 
   SELECT count(*) INTO actual
