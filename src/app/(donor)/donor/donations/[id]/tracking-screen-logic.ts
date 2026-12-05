@@ -28,6 +28,34 @@ export function classifyLoad(
   return { kind: "error" };
 }
 
+/** Renew the report and its signed photo links a minute before the 300 s links expire. */
+export const PHOTO_RENEW_MS = 240_000;
+/** A tab shown again renews at once when its last load is older than this. */
+export const RENEW_ON_VISIBLE_AFTER_MS = 200_000;
+
+export type KeyedDecision = { key: string; decision: LoadDecision };
+
+/**
+ * What a background renewal does to the shown answer: it replaces it only when the
+ * screen still shows a ready answer for the same id and attempt and the renewal came
+ * back ready. Null means keep the current answer (a failed renewal waits for the next
+ * tick; the screen never goes back to loading or to an error because of a renewal).
+ */
+export function adoptRenewal(
+  current: KeyedDecision | null,
+  renewalKey: string,
+  next: LoadDecision,
+): KeyedDecision | null {
+  if (current === null || current.key !== renewalKey) return null;
+  if (current.decision.kind !== "ready" || next.kind !== "ready") return null;
+  return { key: renewalKey, decision: next };
+}
+
+/** Whether a tab that became visible again should renew now instead of at the next tick. */
+export function shouldRenewOnVisible(lastLoadedMs: number, nowMs: number): boolean {
+  return nowMs - lastLoadedMs > RENEW_ON_VISIBLE_AFTER_MS;
+}
+
 export type CancelOutcome =
   | { kind: "ok" }
   | { kind: "refused"; message: string }

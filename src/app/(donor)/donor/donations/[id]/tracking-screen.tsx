@@ -13,7 +13,10 @@ import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import {
   CANCEL_FAILURE_MESSAGE,
   classifyCancel,
+  adoptRenewal,
   classifyLoad,
+  PHOTO_RENEW_MS,
+  shouldRenewOnVisible,
   labelPickupLines,
   pickupAddress,
   type LoadDecision,
@@ -73,6 +76,10 @@ export function TrackingScreen({ id }: { id: string }) {
   const [nowMs, setNowMs] = useState(() => Date.now());
   // A late answer from an earlier read (or after leaving the page) is dropped.
   const loadRunRef = useRef(0);
+  /** When the shown report and its photo links were last loaded (ms). */
+  const lastLoadedRef = useRef(0);
+  /** One renewal at a time. */
+  const renewBusyRef = useRef(false);
   // The confirm button already disables on pending; this drops a second click too.
   const cancelBusyRef = useRef(false);
 
@@ -83,6 +90,7 @@ export function TrackingScreen({ id }: { id: string }) {
     const mine = loadRunRef.current;
     void loadReport(id).then((result) => {
       if (loadRunRef.current !== mine) return;
+      lastLoadedRef.current = Date.now();
       setNowMs(Date.now());
       setAnswer({ key: `${id}|${attempt}`, decision: classifyLoad(result.status, result.parsed) });
     });
@@ -105,6 +113,50 @@ export function TrackingScreen({ id }: { id: string }) {
       ? null
       : formatWindow(pickup.pickup_start, pickup.pickup_end, TIME_ZONE);
   const address = pickupAddress(pickup);
+
+  // The photo links last 300 s. While a ready report is shown, renew it every 4
+  // minutes (skipped while the tab is hidden) and at once when a hidden tab comes
+  // back with an old load. Only a ready reply for the same id and attempt replaces
+  // the answer, so the screen never goes back to loading. An open photo viewer keeps
+  // the links it was opened with until it is closed (timeline.tsx copies them).
+  const ready = decision !== null && decision.kind === "ready";
+  useEffect(() => {
+    if (!ready) return;
+    const renewalKey = `${id}|${attempt}`;
+    let active = true;
+
+    function renew() {
+      if (renewBusyRef.current) return;
+      renewBusyRef.current = true;
+      void loadReport(id)
+        .then((result) => {
+          if (!active) return;
+          const next = classifyLoad(result.status, result.parsed);
+          if (next.kind !== "ready") return;
+          lastLoadedRef.current = Date.now();
+          setNowMs(Date.now());
+          setAnswer((current) => adoptRenewal(current, renewalKey, next) ?? current);
+        })
+        .finally(() => {
+          renewBusyRef.current = false;
+        });
+    }
+
+    const timer = setInterval(() => {
+      if (document.visibilityState === "hidden") return;
+      renew();
+    }, PHOTO_RENEW_MS);
+    function onVisibility() {
+      if (document.visibilityState !== "visible") return;
+      if (shouldRenewOnVisible(lastLoadedRef.current, Date.now())) renew();
+    }
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      active = false;
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, [id, attempt, ready]);
 
   function handleRetry() {
     setAttempt((value) => value + 1);
