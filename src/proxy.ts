@@ -10,6 +10,7 @@ const protectedPaths: ReadonlyArray<{ prefix: string; roles: readonly string[]; 
     { prefix: "/api/donor", roles: ["DONOR"] },
     { prefix: "/volunteer", roles: ["VOLUNTEER"] },
     { prefix: "/api/volunteer", roles: ["VOLUNTEER"] },
+    { prefix: "/tasks", roles: ["VOLUNTEER"] },
 ];
 
 export async function proxy(request: NextRequest) {
@@ -35,5 +36,5 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-    matcher: ["/admin/:path*", "/api/admin/:path*", "/donor/:path*", "/api/donor/:path*", "/volunteer/:path*", "/api/volunteer/:path*"],
+    matcher: ["/admin/:path*", "/api/admin/:path*", "/donor/:path*", "/api/donor/:path*", "/volunteer/:path*", "/api/volunteer/:path*", "/tasks/:path*"],
 };
