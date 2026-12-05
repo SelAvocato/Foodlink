@@ -13,7 +13,10 @@ import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import {
   CANCEL_FAILURE_MESSAGE,
   classifyCancel,
+  adoptRenewal,
   classifyLoad,
+  PHOTO_RENEW_MS,
+  shouldRenewOnVisible,
   labelPickupLines,
   pickupAddress,
   type LoadDecision,
@@ -27,7 +30,7 @@ import {
   statusTone,
   trackingActions,
   volunteerText,
-  type TrackingReport,
+  type TrackingResponse,
 } from "./tracking-logic";
 import { TrackingView } from "./tracking-view";
 
@@ -45,10 +48,10 @@ type QrLabel = {
   pickupLines: string[];
 };
 
-/** The report for `id`; status null means the request never completed (timeout/network). */
+/** The report and photos for `id`; status null means the request never completed (timeout/network). */
 async function loadReport(
   id: string,
-): Promise<{ status: number | null; report: TrackingReport | null }> {
+): Promise<{ status: number | null; parsed: TrackingResponse | null }> {
   try {
     // The signal also covers the body read below.
     const response = await fetch(`/api/donor/donations/${encodeURIComponent(id)}`, {
@@ -57,9 +60,9 @@ async function loadReport(
     });
     // An unreadable body keeps its status: a 404 must still read as "not found".
     const body = (await response.json().catch(() => null)) as unknown;
-    return { status: response.status, report: parseTrackingResponse(body) };
+    return { status: response.status, parsed: parseTrackingResponse(body) };
   } catch {
-    return { status: null, report: null };
+    return { status: null, parsed: null };
   }
 }
 
@@ -73,6 +76,10 @@ export function TrackingScreen({ id }: { id: string }) {
   const [nowMs, setNowMs] = useState(() => Date.now());
   // A late answer from an earlier read (or after leaving the page) is dropped.
   const loadRunRef = useRef(0);
+  /** When the shown report and its photo links were last loaded (ms). */
+  const lastLoadedRef = useRef(0);
+  /** One renewal at a time. */
+  const renewBusyRef = useRef(false);
   // The confirm button already disables on pending; this drops a second click too.
   const cancelBusyRef = useRef(false);
 
@@ -83,8 +90,9 @@ export function TrackingScreen({ id }: { id: string }) {
     const mine = loadRunRef.current;
     void loadReport(id).then((result) => {
       if (loadRunRef.current !== mine) return;
+      lastLoadedRef.current = Date.now();
       setNowMs(Date.now());
-      setAnswer({ key: `${id}|${attempt}`, decision: classifyLoad(result.status, result.report) });
+      setAnswer({ key: `${id}|${attempt}`, decision: classifyLoad(result.status, result.parsed) });
     });
     const runs = loadRunRef;
     return () => {
@@ -105,6 +113,50 @@ export function TrackingScreen({ id }: { id: string }) {
       ? null
       : formatWindow(pickup.pickup_start, pickup.pickup_end, TIME_ZONE);
   const address = pickupAddress(pickup);
+
+  // The photo links last 300 s. While a ready report is shown, renew it every 4
+  // minutes (skipped while the tab is hidden) and at once when a hidden tab comes
+  // back with an old load. Only a ready reply for the same id and attempt replaces
+  // the answer, so the screen never goes back to loading. An open photo viewer keeps
+  // the links it was opened with until it is closed (timeline.tsx copies them).
+  const ready = decision !== null && decision.kind === "ready";
+  useEffect(() => {
+    if (!ready) return;
+    const renewalKey = `${id}|${attempt}`;
+    let active = true;
+
+    function renew() {
+      if (renewBusyRef.current) return;
+      renewBusyRef.current = true;
+      void loadReport(id)
+        .then((result) => {
+          if (!active) return;
+          const next = classifyLoad(result.status, result.parsed);
+          if (next.kind !== "ready") return;
+          lastLoadedRef.current = Date.now();
+          setNowMs(Date.now());
+          setAnswer((current) => adoptRenewal(current, renewalKey, next) ?? current);
+        })
+        .finally(() => {
+          renewBusyRef.current = false;
+        });
+    }
+
+    const timer = setInterval(() => {
+      if (document.visibilityState === "hidden") return;
+      renew();
+    }, PHOTO_RENEW_MS);
+    function onVisibility() {
+      if (document.visibilityState !== "visible") return;
+      if (shouldRenewOnVisible(lastLoadedRef.current, Date.now())) renew();
+    }
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      active = false;
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, [id, attempt, ready]);
 
   function handleRetry() {
     setAttempt((value) => value + 1);
@@ -190,6 +242,7 @@ export function TrackingScreen({ id }: { id: string }) {
     );
   } else {
     const report = decision.report;
+    const photos = decision.photos;
     const now = new Date(nowMs); // Ticks every 30 s; the countdown turns null once the window ends.
     const portions = report.donation.portions ?? 0;
     const category = report.donation.category ?? "";
@@ -211,7 +264,7 @@ export function TrackingScreen({ id }: { id: string }) {
         crumbs={crumbs}
         statusLabel={statusLabel(report.donation.status)}
         statusTone={statusTone(report.donation.status)}
-        journey={buildJourney(report, TIME_ZONE)}
+        journey={buildJourney(report, photos, TIME_ZONE)}
         pickup={{
           windowText,
           address,
