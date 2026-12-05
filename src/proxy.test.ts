@@ -4,7 +4,7 @@ const mocks = vi.hoisted(() => ({ getToken: vi.fn() }));
 vi.mock("next-auth/jwt", () => ({ getToken: mocks.getToken }));
 vi.mock("@/lib/env.server", () => ({ getEnv: () => ({ AUTH_SECRET: "test-secret" }) }));
 
-import { proxy } from "./proxy";
+import { config, proxy } from "./proxy";
 
 function request(path: string) {
     return new Request(`http://localhost:3000${path}`);
@@ -36,5 +36,29 @@ describe("proxy", () => {
         mocks.getToken.mockResolvedValue({ id: "donor-1", role: "DONOR", status: "ACTIVE" });
         const response = await proxy({ nextUrl: new URL("http://localhost:3000/api/admin/users"), url: "http://localhost:3000/api/admin/users" } as never);
         expect(response.status).toBe(403);
+    });
+
+    it("redirects a visitor without a session on a /tasks page to the login page", async () => {
+        mocks.getToken.mockResolvedValue(null);
+        const response = await proxy({ nextUrl: new URL("http://localhost:3000/tasks/abc/distribution"), url: "http://localhost:3000/tasks/abc/distribution" } as never);
+        expect(response.status).toBe(307);
+        expect(response.headers.get("location")).toBe("http://localhost:3000/login");
+    });
+
+    it("redirects a user who is not a volunteer on a /tasks page to the login page", async () => {
+        mocks.getToken.mockResolvedValue({ id: "donor-1", role: "DONOR", status: "ACTIVE" });
+        const response = await proxy({ nextUrl: new URL("http://localhost:3000/tasks/abc/distribution"), url: "http://localhost:3000/tasks/abc/distribution" } as never);
+        expect(response.status).toBe(307);
+        expect(response.headers.get("location")).toBe("http://localhost:3000/login");
+    });
+
+    it("allows an active volunteer on a /tasks page", async () => {
+        mocks.getToken.mockResolvedValue({ id: "volunteer-1", role: "VOLUNTEER", status: "ACTIVE" });
+        const response = await proxy({ nextUrl: new URL("http://localhost:3000/tasks/abc/distribution"), url: "http://localhost:3000/tasks/abc/distribution" } as never);
+        expect(response.status).toBe(200);
+    });
+
+    it("runs on the /tasks pages", () => {
+        expect(config.matcher).toContain("/tasks/:path*");
     });
 });
