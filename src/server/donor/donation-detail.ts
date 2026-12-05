@@ -60,8 +60,31 @@ function withoutPrivateFields(report: DonorDonationReport): DonorDonationReport 
 }
 
 /**
- * One failed signature must not stop the page: that photo is left out and the log
- * carries the donation id and a safe summary only, never the key or the URL.
+ * Longest wait for one signed URL. The tracking screen aborts the whole report at
+ * 10 s, so a stalled signing call must give up well before that.
+ */
+export const PHOTO_SIGN_TIMEOUT_MS = 3_000;
+
+class PhotoSignTimeoutError extends Error {
+  constructor() {
+    super("Photo signing timed out");
+    this.name = "PhotoSignTimeoutError";
+  }
+}
+
+/** getSignedUrl takes no AbortSignal, so the stalled call is only left behind. */
+function withSignDeadline<T>(work: Promise<T>, ms: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const deadline = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new PhotoSignTimeoutError()), ms);
+  });
+  return Promise.race([work, deadline]).finally(() => clearTimeout(timer));
+}
+
+/**
+ * One failed or stalled signature must not stop the page: that photo is left out
+ * and the log carries the donation id and a safe summary only, never the key or
+ * the URL.
  */
 async function signOrNull(
   deps: { storage: DonorDonationDetailStorage },
@@ -71,12 +94,17 @@ async function signOrNull(
 ): Promise<string | null> {
   if (key === null) return null;
   try {
-    return await deps.storage.getSignedUrl(key, DEFAULT_SIGNED_URL_SECONDS);
+    return await withSignDeadline(
+      deps.storage.getSignedUrl(key, DEFAULT_SIGNED_URL_SECONDS),
+      PHOTO_SIGN_TIMEOUT_MS,
+    );
   } catch (error) {
     console.error("Donor donation photo URL failed", {
       donationId,
       photo,
-      ...safeErrorSummary(error),
+      ...(error instanceof PhotoSignTimeoutError
+        ? { reason: "timeout" }
+        : safeErrorSummary(error)),
     });
     return null;
   }

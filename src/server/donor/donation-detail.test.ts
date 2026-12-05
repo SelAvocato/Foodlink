@@ -4,7 +4,7 @@ import type {
   DonorDonationDetailStorage,
   DonorDonationDetailStore,
 } from "./donation-detail";
-import { getDonorDonationDetail } from "./donation-detail";
+import { getDonorDonationDetail, PHOTO_SIGN_TIMEOUT_MS } from "./donation-detail";
 
 const DONATION_ID = "11111111-1111-4111-8111-111111111111";
 const DONOR_ID = "donor-1";
@@ -38,10 +38,13 @@ class FakeDetailStore implements DonorDonationDetailStore {
 class FakeStorage implements DonorDonationDetailStorage {
   calls: { key: string; seconds: number }[] = [];
   failKeys = new Set<string>();
+  /** Keys whose signing never answers, to prove the deadline. */
+  hangKeys = new Set<string>();
 
   async getSignedUrl(key: string, seconds = 300): Promise<string> {
     this.calls.push({ key, seconds });
     if (this.failKeys.has(key)) throw new Error(`signing failed for ${key}`);
+    if (this.hangKeys.has(key)) return new Promise<string>(() => {});
     return `https://signed.example/photo/${this.calls.length}?token=fake`;
   }
 }
@@ -348,6 +351,75 @@ describe("getDonorDonationDetail", () => {
       expect(logged).not.toContain("signing failed");
     } finally {
       consoleError.mockRestore();
+    }
+  });
+
+  it("leaves out a photo whose signing stalls past the deadline and still returns the rest", async () => {
+    vi.useFakeTimers();
+    const store = new FakeDetailStore();
+    const storage = new FakeStorage();
+    store.report = report();
+    store.photoKeys = {
+      pickup: PICKUP_KEY,
+      handover: HANDOVER_KEY,
+      distribution: [DISTRIBUTION_KEY_1, DISTRIBUTION_KEY_2],
+    };
+    storage.hangKeys = new Set([PICKUP_KEY]);
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    try {
+      const pending = getDonorDonationDetail(
+        { store, storage },
+        { donationId: DONATION_ID, donorId: DONOR_ID },
+      );
+      await vi.advanceTimersByTimeAsync(PHOTO_SIGN_TIMEOUT_MS);
+      const result = await pending;
+
+      expect(result).toEqual({
+        ok: true,
+        report: report(),
+        photos: {
+          pickup: null,
+          handover: "https://signed.example/photo/2?token=fake",
+          distribution: [
+            "https://signed.example/photo/3?token=fake",
+            "https://signed.example/photo/4?token=fake",
+          ],
+        },
+      });
+      // One log line for the stalled key: donation id and "timeout", never the key.
+      expect(consoleError).toHaveBeenCalledTimes(1);
+      const logged = JSON.stringify(consoleError.mock.calls);
+      expect(logged).toContain("timeout");
+      expect(logged).toContain(DONATION_ID);
+      expect(logged).not.toContain(PICKUP_KEY);
+    } finally {
+      consoleError.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
+  it("leaves no deadline timer running when every photo signs in time", async () => {
+    vi.useFakeTimers();
+    const store = new FakeDetailStore();
+    const storage = new FakeStorage();
+    store.report = report();
+    store.photoKeys = {
+      pickup: PICKUP_KEY,
+      handover: HANDOVER_KEY,
+      distribution: [DISTRIBUTION_KEY_1],
+    };
+
+    try {
+      const result = await getDonorDonationDetail(
+        { store, storage },
+        { donationId: DONATION_ID, donorId: DONOR_ID },
+      );
+
+      expect(result).toMatchObject({ ok: true });
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
     }
   });
 
