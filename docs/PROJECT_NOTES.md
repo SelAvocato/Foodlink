@@ -98,7 +98,7 @@ Before opening a PR: lint, typecheck, test and build must pass locally.
 - `fn_donation_report` does not check who is calling. The API handler must confirm ownership or role first
 - The SQL files are the schema source of truth and are concatenated into `prisma/migrations/0_init/migration.sql`. Use `npm run db:migrate` only; do not use `prisma migrate dev` because Prisma cannot express triggers, views, CHECK constraints or partial unique indexes
 - Every new table needs row-level security enabled in its migration. CI should fail if any table in `public` has it off
-- `db/ci-check.sql` pins the object counts (36 tables, 21 triggers, 14 functions, 121 indexes, 14 enums, 74 check constraints, and more). A PR that adds a table, view, trigger, function, index, enum type or CHECK updates the number in the same PR
+- `db/ci-check.sql` pins the object counts (36 tables, 21 triggers, 14 functions, 121 indexes, 14 enums, 74 check constraints, and more). A PR that adds a table, view, trigger, function, index, enum type or CHECK updates the number in the same PR; a new table also updates the table count in `src/server/db/db-guards.test.ts`
 - Local checks mirror CI: `npm run db:migrate` first, then `npm run db:ci-anon-role` (it grants `anon` SELECT only on tables that exist when it runs), then `npm test`. `src/server/e2e/e2e-lifecycle.test.ts` reads `.env.local` before the process environment, so a plain `npm test` runs it against the database named in `.env.local`
 - `prisma generate` writes the client to `src/generated/prisma`, which is ignored by Git and generated before Vercel builds
 
