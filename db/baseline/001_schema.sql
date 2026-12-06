@@ -676,6 +676,19 @@ CREATE TABLE user_achievements (
   PRIMARY KEY (user_id, achievement_id)
 );
 
+-- Signup rate limit (release gate agreed with Veni on 15 Nov 2026): one counter row per
+-- bucket, hashed client IP (same hash as the login audit) and 15-minute window. Raw IP never stored.
+CREATE TABLE rate_limit_counters (
+  bucket        varchar(32) NOT NULL,
+  key_hash      char(16)    NOT NULL,
+  window_start  timestamptz NOT NULL,
+  hit_count     integer     NOT NULL DEFAULT 1,
+  CONSTRAINT rate_limit_counters_pkey PRIMARY KEY (bucket, key_hash, window_start),
+  CONSTRAINT rate_limit_counters_hit_count_positive CHECK (hit_count > 0)
+);
+-- Range scan used by sp_cleanup_expired_records().
+CREATE INDEX rate_limit_counters_window_idx ON rate_limit_counters (window_start);
+
 -- ---------------------------------------------------------------------
 -- Indexes (PostgreSQL does not index referencing FK columns automatically)
 -- ---------------------------------------------------------------------
@@ -1177,5 +1190,6 @@ COMMIT;
 --    Run it from a scheduled GitHub Actions workflow or expire lazily on read plus a daily sweep.
 -- 5. Re-check account status on every request (proxy.ts / requireRole()) because JWTs outlive a suspension (D6).
 -- 6. Rate-limit OTP and login in the application (3 per 15 minutes) using one_time_codes.created_at.
+--    Signup is rate-limited in rate_limit_counters (3 per 15 minutes per hashed IP).
 -- 7. Achievements: inside the DELIVERED -> CLOSED transaction, read v_donor_stats / v_volunteer_stats and
 --    insert missing user_achievements rows once badge thresholds are decided.

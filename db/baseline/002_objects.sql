@@ -242,7 +242,7 @@ $$;
 -- 2. PROCEDURES
 -- =====================================================================
 
--- 2.1 Housekeeping: remove stale one-time codes and old read notifications.
+-- 2.1 Housekeeping: remove stale one-time codes, old read notifications and rate limit counters older than 1 day.
 -- PROPOSED retention (1 day for one-time codes, 90 days for read notifications): the
 -- System document does not state these yet. Confirm the values with the team and document them.
 -- The old daily audit row and the sessions cleanup are gone (Auth.js uses stateless
@@ -257,6 +257,7 @@ LANGUAGE plpgsql AS $$
 DECLARE
   v_otp           integer;
   v_notifications integer;
+  v_rate_limits   integer;
 BEGIN
   DELETE FROM one_time_codes
   WHERE expires_at  < now() - make_interval(days => p_otp_days)
@@ -267,7 +268,12 @@ BEGIN
   WHERE read_at IS NOT NULL AND read_at < now() - make_interval(days => p_notification_days);
   GET DIAGNOSTICS v_notifications = ROW_COUNT;
 
-  RAISE NOTICE 'sp_cleanup_expired_records: % code(s), % notification(s) removed', v_otp, v_notifications;
+  DELETE FROM rate_limit_counters
+  WHERE window_start < now() - interval '1 day';
+  GET DIAGNOSTICS v_rate_limits = ROW_COUNT;
+
+  RAISE NOTICE 'sp_cleanup_expired_records: % code(s), % notification(s), % rate limit counter(s) removed',
+    v_otp, v_notifications, v_rate_limits;
 END;
 $$;
 

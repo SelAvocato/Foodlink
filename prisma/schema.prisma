@@ -517,6 +517,16 @@ model one_time_codes {
   @@index([user_id, created_at(sort: Desc)], map: "otp_user_idx", where: raw("(user_id IS NOT NULL)"))
 }
 
+model rate_limit_counters {
+  bucket       String   @db.VarChar(32)
+  key_hash     String   @db.Char(16)
+  window_start DateTime @db.Timestamptz(6)
+  hit_count    Int      @default(1)
+
+  @@id([bucket, key_hash, window_start])
+  @@index([window_start], map: "rate_limit_counters_window_idx")
+}
+
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
 /// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
 model unusable_portions {
