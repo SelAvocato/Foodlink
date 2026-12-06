@@ -97,12 +97,14 @@ export function VolunteerRegistrationForm() {
         body: buildRegistrationFormData(result.payload, result.proof),
       });
       const body: unknown = await response.json().catch(() => null);
-      const outcome = interpretRegistrationResponse(response.status, body);
+      const outcome = interpretRegistrationResponse(response.status, body, response.headers.get("Retry-After"));
 
       if (outcome.kind === "success") {
         setSubmitted(true);
       } else if (outcome.kind === "email_taken") {
         setErrors({ email: EMAIL_TAKEN });
+      } else if (outcome.kind === "rate_limited") {
+        setErrors({ form: outcome.message });
       } else if (outcome.kind === "invalid") {
         setErrors(outcome.errors);
       } else {

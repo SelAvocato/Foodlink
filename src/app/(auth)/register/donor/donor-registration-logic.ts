@@ -1,6 +1,7 @@
 import { ALLOWED_IMAGE_TYPES } from "@/contracts/image";
 import { donorRegistrationSchema } from "@/contracts/registration";
 import type { DonorType } from "@/contracts/enums";
+import { rateLimitMessage, retryAfterMinutes } from "../rate-limit-message";
 import {
   MAX_SIGNUP_PROOF_BYTES,
   PROOF_MESSAGE,
@@ -233,9 +234,11 @@ function mapServerKey(key: string): DonorRegistrationFieldKey {
 export function interpretDonorRegistrationResponse(
   status: number,
   body: unknown,
+  retryAfter?: string | null,
 ): DonorResponseOutcome {
   if (status === 201) return { kind: "success" };
   if (status === 409) return { kind: "email_taken" };
+  if (status === 429) return { kind: "rate_limited", message: rateLimitMessage(retryAfterMinutes(retryAfter)) };
   if (status !== 400) return { kind: "failed" };
 
   const errors: DonorRegistrationFormErrors = {};
