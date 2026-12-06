@@ -9,7 +9,7 @@ import { FeedbackBanner } from "@/components/shared/feedback-banner";
 import { DataTableSkeleton } from "@/components/shared/table-skeleton";
 import { Skeleton } from "@/components/shared/skeleton";
 import {
-  ACCEPTED_LIMIT,
+  ACCEPTED_PAGE_SIZE,
   REQUEST_TIMEOUT_MS,
   VOLUNTEER_PAGE_SIZE,
   VOLUNTEER_PREFETCH_TTL_MS,
@@ -24,7 +24,7 @@ import {
   parseVolunteersResponse,
   volunteerPageCount,
   volunteerSummary,
-  type AcceptedRowView,
+  type AcceptedListPage,
   type AssignmentsRoute,
   type DetailView,
   type VolunteersPage,
@@ -33,7 +33,7 @@ import {
 type ListState =
   | { status: "loading" }
   | { status: "error" }
-  | { status: "ready"; rows: AcceptedRowView[] };
+  | { status: "ready"; data: AcceptedListPage; query: string };
 
 type DetailState =
   | { status: "loading" }
@@ -58,9 +58,17 @@ type DetailRead =
   | { kind: "not-found" }
   | { kind: "error" };
 
-async function loadAcceptedList(): Promise<AcceptedRowView[] | null> {
+async function loadAcceptedList(
+  query: string,
+  page: number,
+): Promise<AcceptedListPage | null> {
+  const params = new URLSearchParams({
+    page: String(page),
+    pageSize: String(ACCEPTED_PAGE_SIZE),
+  });
+  if (query !== "") params.set("q", query);
   try {
-    const response = await fetch(`/api/admin/donations/accepted?limit=${ACCEPTED_LIMIT}`, {
+    const response = await fetch(`/api/admin/donations/accepted?${params.toString()}`, {
       cache: "no-store",
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     });
@@ -116,6 +124,16 @@ function volunteerPrefetchKey(query: string, page: number): string {
   return `${query}\u0000${page}\u0000prefetch`;
 }
 
+/** Identity of one accepted-list request; the retry counter makes a retry a new one. */
+function acceptedRequestKey(query: string, page: number, retry: number): string {
+  return `${query}\u0000${page}\u0000${retry}\u0000accepted`;
+}
+
+/** The single-entry accepted prefetch cache: the search plus the page it holds. */
+function acceptedPrefetchKey(query: string, page: number): string {
+  return `${query}\u0000${page}\u0000accepted-prefetch`;
+}
+
 export function AssignmentsView({ route }: { route: AssignmentsRoute }) {
   const router = useRouter();
   const isList = route.kind === "list";
@@ -123,6 +141,10 @@ export function AssignmentsView({ route }: { route: AssignmentsRoute }) {
 
   const [listState, setListState] = useState<ListState>({ status: "loading" });
   const [listRetry, setListRetry] = useState(0);
+  const [listSearch, setListSearch] = useState("");
+  const [debouncedListSearch, setDebouncedListSearch] = useState("");
+  const [listPage, setListPage] = useState(1);
+  const [listBusy, setListBusy] = useState(false);
   const [detailState, setDetailState] = useState<DetailState>({ status: "loading" });
   const [detailRetry, setDetailRetry] = useState(0);
   const [volunteersState, setVolunteersState] = useState<VolunteersState>({ status: "loading" });
@@ -136,24 +158,84 @@ export function AssignmentsView({ route }: { route: AssignmentsRoute }) {
   const [assigned, setAssigned] = useState(false);
   const [banner, setBanner] = useState<Banner | null>(null);
   const listRun = useRef(0);
+  const shownList = useRef<string | null>(null);
+  const prefetchedList = useRef<{ key: string; data: AcceptedListPage; at: number } | null>(null);
   const detailRun = useRef(0);
   const volunteersRun = useRef(0);
   const shownVolunteers = useRef<string | null>(null);
   const prefetched = useRef<{ key: string; data: VolunteersPage; at: number } | null>(null);
 
+  // The box updates at once; the request waits for a pause in typing.
+  useEffect(() => {
+    if (!isList || listSearch === debouncedListSearch) return;
+    const timer = setTimeout(() => {
+      setDebouncedListSearch(listSearch);
+      setListPage(1);
+    }, VOLUNTEER_SEARCH_DEBOUNCE_MS);
+    return () => clearTimeout(timer);
+  }, [isList, listSearch, debouncedListSearch]);
+
+  // A new search, a retry or leaving the list makes a prefetched page unusable.
+  useEffect(() => {
+    prefetchedList.current = null;
+    shownList.current = null;
+  }, [isList, debouncedListSearch, listRetry]);
+
   useEffect(() => {
     if (!isList) return;
+
+    const query = debouncedListSearch.trim();
+    const requestedKey = acceptedRequestKey(query, listPage, listRetry);
+    if (shownList.current === requestedKey) return;
+
+    // Every run supersedes the replies and prefetches of the previous one.
     listRun.current += 1;
     const mine = listRun.current;
-    void loadAcceptedList().then((rows) => {
+
+    function settle(data: AcceptedListPage) {
+      shownList.current = acceptedRequestKey(query, data.page, listRetry);
+      setListBusy(false);
+      setListState({ status: "ready", data, query });
+      if (data.page !== listPage) {
+        // The server clamped the request: show its page and not fetch it again.
+        setListPage(data.page);
+        return;
+      }
+      const nextPage = data.page + 1;
+      if (nextPage > volunteerPageCount(data.total, data.pageSize)) return;
+      const nextKey = acceptedPrefetchKey(query, nextPage);
+      const run = listRun.current;
+      void loadAcceptedList(query, nextPage).then((next) => {
+        if (listRun.current !== run || next === null) return;
+        prefetchedList.current = { key: nextKey, data: next, at: Date.now() };
+      });
+    }
+
+    const cachedKey = acceptedPrefetchKey(query, listPage);
+    const cached = prefetchedList.current;
+    if (cached !== null && cached.key === cachedKey) {
+      prefetchedList.current = null;
+      if (Date.now() - cached.at < VOLUNTEER_PREFETCH_TTL_MS) {
+        settle(cached.data);
+        return;
+      }
+    }
+
+    setListBusy(true);
+    void loadAcceptedList(query, listPage).then((data) => {
       if (listRun.current !== mine) return;
-      setListState(rows === null ? { status: "error" } : { status: "ready", rows });
+      if (data === null) {
+        setListBusy(false);
+        setListState({ status: "error" });
+        return;
+      }
+      settle(data);
     });
     const runs = listRun;
     return () => {
       runs.current += 1;
     };
-  }, [isList, listRetry]);
+  }, [isList, debouncedListSearch, listPage, listRetry]);
 
   useEffect(() => {
     if (donationId === null) return;
@@ -275,6 +357,27 @@ export function AssignmentsView({ route }: { route: AssignmentsRoute }) {
     total: volunteerTotal,
     pageSize: volunteerPageSize,
   });
+  const accepted = listState.status === "ready" ? listState.data : null;
+  // The search the shown rows were loaded for; the empty state follows it, not the live box.
+  const acceptedQuery = listState.status === "ready" ? listState.query : "";
+  const acceptedRows = accepted === null ? [] : accepted.rows;
+  const acceptedTotal = accepted === null ? 0 : accepted.total;
+  const acceptedPageShown = accepted === null ? listPage : accepted.page;
+  const acceptedPageSize = accepted === null ? ACCEPTED_PAGE_SIZE : accepted.pageSize;
+  const acceptedPageCount = volunteerPageCount(acceptedTotal, acceptedPageSize);
+  const acceptedSummary = volunteerSummary({
+    page: acceptedPageShown,
+    total: acceptedTotal,
+    pageSize: acceptedPageSize,
+  });
+  // The rows on screen belong to the request that produced them. While a newer search or
+  // page is typed or loading, opening a row would act on rows about to go.
+  const acceptedPending =
+    accepted === null ||
+    listBusy ||
+    listSearch.trim() !== debouncedListSearch.trim() ||
+    acceptedQuery !== debouncedListSearch.trim() ||
+    accepted.page !== listPage;
 
   function retryList() {
     setListState({ status: "loading" });
@@ -299,6 +402,11 @@ export function AssignmentsView({ route }: { route: AssignmentsRoute }) {
   function changePage(next: number) {
     setSelectedId(null);
     setPage(next);
+  }
+
+  /** A list page change keeps the search; the open buttons wait for the new page. */
+  function changeListPage(next: number) {
+    setListPage(next);
   }
 
   async function assign() {
@@ -388,76 +496,133 @@ export function AssignmentsView({ route }: { route: AssignmentsRoute }) {
             >
               The accepted donations could not be loaded. Check your connection and try again.
             </FeedbackBanner>
-          ) : listState.rows.length === 0 ? (
-            <EmptyState
-              title="No donation is waiting for a volunteer"
-              description="Accepted donations that still need a volunteer will appear here."
-              action={
-                <Link
-                  href="/admin/donation-queue"
-                  className="inline-flex min-h-11 items-center gap-1 text-sm font-semibold text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                >
-                  View donation queue
-                </Link>
-              }
-            />
           ) : (
             <>
-              <div className="space-y-3 md:hidden">
-                {listState.rows.map((row) => (
-                  <article key={row.donationId} className="rounded-xl border border-border p-4">
-                    <p className="font-semibold text-foreground">{row.foodName}</p>
-                    <p className="text-sm text-muted-foreground">{row.code}</p>
-                    <dl className="mt-3 space-y-1 text-sm text-muted-foreground">
-                      <div className="flex gap-2"><dt className="min-w-24 font-medium text-foreground">Donor</dt><dd>{row.donorName}</dd></div>
-                      <div className="flex gap-2"><dt className="min-w-24 font-medium text-foreground">Portions</dt><dd>{row.portions}</dd></div>
-                      <div className="flex gap-2"><dt className="min-w-24 font-medium text-foreground">Pickup ends</dt><dd>{row.pickupEnd}</dd></div>
-                    </dl>
-                    <Button
-                      type="button"
-                      onClick={() => router.push(`/admin/assignments?donation=${encodeURIComponent(row.donationId)}`)}
-                      className="mt-4 min-h-11 w-full"
+              {acceptedTotal > 0 || acceptedQuery !== "" ? (
+                <input
+                  type="search"
+                  value={listSearch}
+                  onChange={(event) => setListSearch(event.target.value)}
+                  placeholder="Search donations by food or donor name"
+                  aria-label="Search donations by food or donor name"
+                  maxLength={100}
+                  className="mb-6 min-h-11 w-full rounded-lg bg-muted px-4 text-sm text-foreground placeholder:text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                />
+              ) : null}
+              {acceptedRows.length === 0 ? (
+                acceptedQuery === "" ? (
+                  <EmptyState
+                    title="No donation is waiting for a volunteer"
+                    description="Accepted donations that still need a volunteer will appear here."
+                    action={
+                      <Link
+                        href="/admin/donation-queue"
+                        className="inline-flex min-h-11 items-center gap-1 text-sm font-semibold text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      >
+                        View donation queue
+                      </Link>
+                    }
+                  />
+                ) : (
+                  <EmptyState
+                    title="No accepted donations match your search"
+                    description="Try another food or donor name."
+                  />
+                )
+              ) : (
+                <>
+                  <div className="space-y-3 md:hidden">
+                    {acceptedRows.map((row) => (
+                      <article key={row.donationId} className="rounded-xl border border-border p-4">
+                        <p className="font-semibold text-foreground">{row.foodName}</p>
+                        <p className="text-sm text-muted-foreground">{row.code}</p>
+                        <dl className="mt-3 space-y-1 text-sm text-muted-foreground">
+                          <div className="flex gap-2"><dt className="min-w-24 font-medium text-foreground">Donor</dt><dd>{row.donorName}</dd></div>
+                          <div className="flex gap-2"><dt className="min-w-24 font-medium text-foreground">Portions</dt><dd>{row.portions}</dd></div>
+                          <div className="flex gap-2"><dt className="min-w-24 font-medium text-foreground">Pickup ends</dt><dd>{row.pickupEnd}</dd></div>
+                        </dl>
+                        <Button
+                          type="button"
+                          disabled={acceptedPending}
+                          onClick={() => router.push(`/admin/assignments?donation=${encodeURIComponent(row.donationId)}`)}
+                          className="mt-4 min-h-11 w-full"
+                        >
+                          Assign
+                        </Button>
+                      </article>
+                    ))}
+                  </div>
+                  <div className="hidden overflow-x-auto md:block">
+                    <table className="w-full min-w-[720px] text-left text-sm">
+                      <thead>
+                        <tr className="text-muted-foreground">
+                          <th className="px-4 py-3 font-medium">Donation</th>
+                          <th className="px-4 py-3 font-medium">Donor</th>
+                          <th className="px-4 py-3 font-medium">Portions</th>
+                          <th className="px-4 py-3 font-medium">Pickup ends</th>
+                          <th className="px-4 py-3"><span className="sr-only">Action</span></th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {acceptedRows.map((row) => (
+                          <tr key={row.donationId} className="border-t border-border text-foreground">
+                            <td className="px-4 py-4">
+                              <p className="font-semibold">{row.foodName}</p>
+                              <p className="text-muted-foreground">{row.code}</p>
+                            </td>
+                            <td className="px-4 py-4 text-muted-foreground">{row.donorName}</td>
+                            <td className="px-4 py-4 text-muted-foreground">{row.portions}</td>
+                            <td className="px-4 py-4 text-muted-foreground">{row.pickupEnd}</td>
+                            <td className="px-4 py-4 text-right">
+                              <Button
+                                type="button"
+                                disabled={acceptedPending}
+                                onClick={() => router.push(`/admin/assignments?donation=${encodeURIComponent(row.donationId)}`)}
+                                className="min-h-11"
+                              >
+                                Assign
+                              </Button>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                  {acceptedTotal > 0 ? (
+                    <nav
+                      aria-label="Accepted donation pagination"
+                      className="mt-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"
                     >
-                      Assign
-                    </Button>
-                  </article>
-                ))}
-              </div>
-              <div className="hidden overflow-x-auto md:block">
-                <table className="w-full min-w-[720px] text-left text-sm">
-                  <thead>
-                    <tr className="text-muted-foreground">
-                      <th className="px-4 py-3 font-medium">Donation</th>
-                      <th className="px-4 py-3 font-medium">Donor</th>
-                      <th className="px-4 py-3 font-medium">Portions</th>
-                      <th className="px-4 py-3 font-medium">Pickup ends</th>
-                      <th className="px-4 py-3"><span className="sr-only">Action</span></th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {listState.rows.map((row) => (
-                      <tr key={row.donationId} className="border-t border-border text-foreground">
-                        <td className="px-4 py-4">
-                          <p className="font-semibold">{row.foodName}</p>
-                          <p className="text-muted-foreground">{row.code}</p>
-                        </td>
-                        <td className="px-4 py-4 text-muted-foreground">{row.donorName}</td>
-                        <td className="px-4 py-4 text-muted-foreground">{row.portions}</td>
-                        <td className="px-4 py-4 text-muted-foreground">{row.pickupEnd}</td>
-                        <td className="px-4 py-4 text-right">
+                      <p className="text-sm text-muted-foreground">{acceptedSummary}</p>
+                      {acceptedPageCount > 1 ? (
+                        <div className="flex items-center gap-2">
                           <Button
                             type="button"
-                            onClick={() => router.push(`/admin/assignments?donation=${encodeURIComponent(row.donationId)}`)}
-                            className="min-h-11"
+                            variant="outline"
+                            className="min-h-11 flex-1 sm:flex-none"
+                            disabled={acceptedPending || acceptedPageShown <= 1}
+                            onClick={() => changeListPage(acceptedPageShown - 1)}
                           >
-                            Assign
+                            Previous
                           </Button>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                          <span className="shrink-0 text-sm text-muted-foreground">
+                            Page {acceptedPageShown} of {acceptedPageCount}
+                          </span>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            className="min-h-11 flex-1 sm:flex-none"
+                            disabled={acceptedPending || acceptedPageShown >= acceptedPageCount}
+                            onClick={() => changeListPage(acceptedPageShown + 1)}
+                          >
+                            Next
+                          </Button>
+                        </div>
+                      ) : null}
+                    </nav>
+                  ) : null}
+                </>
+              )}
             </>
           )}
         </div>
