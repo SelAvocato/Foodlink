@@ -16,7 +16,7 @@ const NAV_ITEMS: NavItem[] = [
   { href: "/donor/donate", label: "Donate", icon: ShieldCheck },
   { href: "/donor/messages", label: "Messages", icon: Package, soon: true },
   { href: "/donor/achievements", label: "Achievements", icon: Users, soon: true },
-  { href: "/donor/profile", label: "Profile", icon: Clock, soon: true },
+  { href: "/donor/profile", label: "Profile", icon: Clock },
 ];
 
 function isActive(pathname: string, href: string) {
