@@ -17,7 +17,7 @@ afterAll(async () => {
 });
 
 describe("PostgreSQL Database Guards, Triggers, and Constraints (C10)", () => {
-  it("verifies RLS is enabled on all public tables (35 tables)", async () => {
+  it("verifies RLS is enabled on all public tables (36 tables)", async () => {
     const tablesWithoutRls = await prisma.$queryRaw<{ tablename: string }[]>`
       SELECT tablename
       FROM pg_tables
@@ -33,7 +33,7 @@ describe("PostgreSQL Database Guards, Triggers, and Constraints (C10)", () => {
       WHERE schemaname = 'public'
         AND tablename <> '_prisma_migrations';
     `;
-    expect(Number(totalTables[0].count)).toBe(35);
+    expect(Number(totalTables[0].count)).toBe(36);
   });
 
   it("verifies non-owner role (anon) cannot access protected tables due to RLS", async () => {
