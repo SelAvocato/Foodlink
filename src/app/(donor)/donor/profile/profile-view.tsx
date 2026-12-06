@@ -168,7 +168,7 @@ export function ProfileView() {
   // Read by the save handler, where the setSaving update has not happened yet.
   const savingRef = useRef(false);
   const { pin, setPin, flyTo, locating, locationMessage, pickOnMap, locateMe } =
-    useCurrentLocation({ blocked: saving });
+    useCurrentLocation({ blocked: saving, onUserPin: () => setBanner(null) });
 
   useEffect(() => {
     let active = true;

@@ -18,7 +18,14 @@ import {
  * value (a save started while the lookup was running) instead of the value from
  * the render that started the lookup.
  */
-export function useCurrentLocation({ blocked }: { blocked: boolean }) {
+export function useCurrentLocation({
+  blocked,
+  onUserPin,
+}: {
+  blocked: boolean;
+  /** Runs after an accepted manual pick or location result, never after setPin. */
+  onUserPin?: () => void;
+}) {
   const [pin, setPinState] = useState<MapPinPoint | null>(null);
   const [flyTo, setFlyTo] = useState<FlyTarget | null>(null);
   const [locating, setLocating] = useState(false);
@@ -27,11 +34,13 @@ export function useCurrentLocation({ blocked }: { blocked: boolean }) {
   const pickVersion = useRef(0);
   const locatingRef = useRef(false);
   const blockedRef = useRef(blocked);
+  const onUserPinRef = useRef(onUserPin);
   const mountedRef = useRef(true);
 
   useEffect(() => {
     blockedRef.current = blocked;
-  }, [blocked]);
+    onUserPinRef.current = onUserPin;
+  }, [blocked, onUserPin]);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -40,8 +49,12 @@ export function useCurrentLocation({ blocked }: { blocked: boolean }) {
     };
   }, []);
 
-  /** Load and reset use this: what it sets is already what the server stores. */
+  /**
+   * Load and reset use this: what it sets is already what the server stores. It also
+   * bumps the pick counter, so a lookup started before the reset cannot replace it.
+   */
   const setPin = useCallback((point: MapPinPoint | null) => {
+    pickVersion.current += 1;
     setPinState(point === null ? null : roundPin(point));
     setFlyTo(null);
   }, []);
@@ -53,6 +66,7 @@ export function useCurrentLocation({ blocked }: { blocked: boolean }) {
     setFlyTo(null);
     // numeric(9,6): round here so what is shown is what is saved.
     setPinState(roundPin(point));
+    onUserPinRef.current?.();
   }, []);
 
   const locateMe = useCallback(() => {
@@ -80,6 +94,7 @@ export function useCurrentLocation({ blocked }: { blocked: boolean }) {
         });
         setPinState(point);
         setFlyTo({ ...point, id: Date.now() });
+        onUserPinRef.current?.();
       },
       (failure) => {
         locatingRef.current = false;
