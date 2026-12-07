@@ -136,38 +136,79 @@ describe("parseAcceptedListResponse", () => {
     pickupEnd: "2026-11-04T15:30:00.000Z",
   };
 
-  it("parses the accepted list into view rows with a code and formatted end", () => {
-    expect(parseAcceptedListResponse({ donations: [item] }, UTC)).toEqual([
-      {
-        donationId: DONATION_ID,
-        code: "#9FC03951",
-        foodName: "Test bread",
-        portions: 24,
-        donorName: "Test Donor",
-        pickupEnd: "4 Nov 2026, 3:30 PM",
-      },
-    ]);
+  const pageBody = {
+    donations: [item],
+    total: 1,
+    page: 1,
+    pageSize: 10,
+  };
+
+  it("parses one page with a code, a formatted end and the server's paging", () => {
+    expect(parseAcceptedListResponse(pageBody, UTC)).toEqual({
+      rows: [
+        {
+          donationId: DONATION_ID,
+          code: "#9FC03951",
+          foodName: "Test bread",
+          portions: 24,
+          donorName: "Test Donor",
+          pickupEnd: "4 Nov 2026, 3:30 PM",
+        },
+      ],
+      total: 1,
+      page: 1,
+      pageSize: 10,
+    });
   });
 
-  it("accepts an empty list", () => {
-    expect(parseAcceptedListResponse({ donations: [] })).toEqual([]);
+  it("accepts an empty page", () => {
+    expect(
+      parseAcceptedListResponse({ donations: [], total: 0, page: 1, pageSize: 10 }),
+    ).toEqual({
+      rows: [],
+      total: 0,
+      page: 1,
+      pageSize: 10,
+    });
   });
 
   it("refuses a missing key", () => {
-    const missing = { ...item };
-    delete (missing as Partial<typeof item>).donorName;
-    expect(parseAcceptedListResponse({ donations: [missing] })).toBeNull();
+    const missingDonor = { ...item };
+    delete (missingDonor as Partial<typeof item>).donorName;
+    expect(parseAcceptedListResponse({ ...pageBody, donations: [missingDonor] })).toBeNull();
+
+    for (const key of ["total", "page", "pageSize"] as const) {
+      const missing = { ...pageBody };
+      delete (missing as Partial<typeof pageBody>)[key];
+      expect(parseAcceptedListResponse(missing)).toBeNull();
+    }
   });
 
-  it("refuses a wrong type", () => {
-    expect(parseAcceptedListResponse({ donations: [{ ...item, portions: "24" }] })).toBeNull();
-    expect(parseAcceptedListResponse({ donations: "none" })).toBeNull();
+  it("refuses a wrong type or an out-of-range number", () => {
+    expect(
+      parseAcceptedListResponse({ ...pageBody, donations: [{ ...item, portions: "24" }] }),
+    ).toBeNull();
+    expect(parseAcceptedListResponse({ ...pageBody, donations: "none" })).toBeNull();
+    expect(parseAcceptedListResponse({ ...pageBody, total: -1 })).toBeNull();
+    expect(parseAcceptedListResponse({ ...pageBody, total: 1.5 })).toBeNull();
+    expect(parseAcceptedListResponse({ ...pageBody, page: 0 })).toBeNull();
+    expect(parseAcceptedListResponse({ ...pageBody, pageSize: 0 })).toBeNull();
   });
 
-  it("refuses a body that is not the list shape", () => {
+  it("refuses the old body without the page fields", () => {
+    expect(parseAcceptedListResponse({ donations: [item] })).toBeNull();
+    expect(parseAcceptedListResponse({ donations: [] })).toBeNull();
+  });
+
+  it("passes the served page through without clamping it", () => {
+    expect(parseAcceptedListResponse({ ...pageBody, total: 25, page: 2 }, UTC)?.page).toBe(2);
+    expect(parseAcceptedListResponse({ ...pageBody, total: 5, page: 9 }, UTC)?.page).toBe(9);
+  });
+
+  it("refuses a body that is not the page shape", () => {
     expect(parseAcceptedListResponse(null)).toBeNull();
     expect(parseAcceptedListResponse("nope")).toBeNull();
-    expect(parseAcceptedListResponse([{ ...item }])).toBeNull();
+    expect(parseAcceptedListResponse([pageBody])).toBeNull();
   });
 });
 

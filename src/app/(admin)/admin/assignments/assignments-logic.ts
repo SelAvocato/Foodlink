@@ -2,7 +2,7 @@ import { z } from "zod";
 import { formatDateTime, formatWindow } from "@/app/(donor)/donor/donate/review-logic";
 
 export const REQUEST_TIMEOUT_MS = 10_000;
-export const ACCEPTED_LIMIT = 50;
+export const ACCEPTED_PAGE_SIZE = 10;
 export const VOLUNTEER_PAGE_SIZE = 10;
 /** Wait this long after the last keystroke before asking the server. */
 export const VOLUNTEER_SEARCH_DEBOUNCE_MS = 300;
@@ -51,23 +51,41 @@ const acceptedItemSchema = z.object({
   pickupEnd: z.string(),
 });
 
-const acceptedResponseSchema = z.object({ donations: z.array(acceptedItemSchema) });
+const acceptedResponseSchema = z.object({
+  donations: z.array(acceptedItemSchema),
+  total: z.number().int().nonnegative(),
+  page: z.number().int().positive(),
+  pageSize: z.number().int().positive(),
+});
 
-/** The accepted-list answer as view rows, or null on any wrong shape. */
+/** One page of the accepted-donation list, with the page the server actually served. */
+export type AcceptedListPage = {
+  rows: AcceptedRowView[];
+  total: number;
+  page: number;
+  pageSize: number;
+};
+
+/** The accepted-list answer as one page, or null on any wrong shape. */
 export function parseAcceptedListResponse(
   body: unknown,
   timeZone?: string,
-): AcceptedRowView[] | null {
+): AcceptedListPage | null {
   const parsed = acceptedResponseSchema.safeParse(body);
   if (!parsed.success) return null;
-  return parsed.data.donations.map((item) => ({
-    donationId: item.donationId,
-    code: donationCode(item.donationId),
-    foodName: item.foodName,
-    portions: item.portions,
-    donorName: item.donorName,
-    pickupEnd: formatDateTime(item.pickupEnd, timeZone) ?? DASH,
-  }));
+  return {
+    rows: parsed.data.donations.map((item) => ({
+      donationId: item.donationId,
+      code: donationCode(item.donationId),
+      foodName: item.foodName,
+      portions: item.portions,
+      donorName: item.donorName,
+      pickupEnd: formatDateTime(item.pickupEnd, timeZone) ?? DASH,
+    })),
+    total: parsed.data.total,
+    page: parsed.data.page,
+    pageSize: parsed.data.pageSize,
+  };
 }
 
 /** One row of the active-volunteer list as the picker shows it. */
