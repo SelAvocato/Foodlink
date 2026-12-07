@@ -1,17 +1,30 @@
 import { describe, expect, it } from "vitest";
 import type { AdminDonationQueueItem } from "@/contracts/admin-donation-queue";
-import { listAdminDonationQueue, type AdminDonationQueueStore } from "./donation-queue";
+import {
+  DonationQueueChangedError,
+  listAdminDonationQueue,
+  type AdminDonationQueuePage,
+  type AdminDonationQueueQuery,
+  type AdminDonationQueueStore,
+} from "./donation-queue";
+
+const CATEGORIES = [
+  { id: 1, name: "Bakery" },
+  { id: 2, name: "Cooked meals" },
+];
 
 class FakeQueueStore implements AdminDonationQueueStore {
   rows: AdminDonationQueueItem[] = [];
-  calls: { foodCategoryId: number | null; limit: number }[] = [];
+  calls: AdminDonationQueueQuery[] = [];
 
-  async findPostedDonations(
-    foodCategoryId: number | null,
-    limit: number,
-  ): Promise<AdminDonationQueueItem[]> {
-    this.calls.push({ foodCategoryId, limit });
-    return [...this.rows];
+  async findDonationQueue(query: AdminDonationQueueQuery): Promise<AdminDonationQueuePage> {
+    this.calls.push(query);
+    // Slice like the store does, so the page window is observable.
+    return {
+      rows: this.rows.slice(query.skip, query.skip + query.take),
+      total: this.rows.length,
+      categories: CATEGORIES,
+    };
   }
 }
 
@@ -31,6 +44,10 @@ function row(overrides: Partial<AdminDonationQueueItem> = {}): AdminDonationQueu
   };
 }
 
+function baseInput(overrides: Partial<{ page: number; pageSize: number }> = {}) {
+  return { order: "asc" as const, page: 1, pageSize: 10, ...overrides };
+}
+
 describe("listAdminDonationQueue", () => {
   it("keeps the store's order instead of sorting again", async () => {
     const store = new FakeQueueStore();
@@ -40,19 +57,44 @@ describe("listAdminDonationQueue", () => {
       row({ donationId: "second", pickupEnd: new Date("2026-11-11T10:00:00.000Z") }),
     ];
 
-    const items = await listAdminDonationQueue({ store }, { limit: 50 });
+    const { donations } = await listAdminDonationQueue({ store }, baseInput({ pageSize: 50 }));
 
-    expect(items.map((item) => item.donationId)).toEqual(["third", "first", "second"]);
+    expect(donations.map((item) => item.donationId)).toEqual(["third", "first", "second"]);
   });
 
-  it("sends the limit to the store and still trims rows the store returns beyond it", async () => {
+  it("passes the search, order, category filter and page window to the store", async () => {
     const store = new FakeQueueStore();
-    store.rows = [row({ donationId: "a" }), row({ donationId: "b" }), row({ donationId: "c" })];
+    store.rows = Array.from({ length: 30 }, (_, i) => row({ donationId: `d${i + 1}` }));
 
-    const items = await listAdminDonationQueue({ store }, { limit: 2 });
+    await listAdminDonationQueue(
+      { store },
+      { q: "Maria", foodCategoryId: 3, order: "desc", page: 2, pageSize: 10 },
+    );
+    await listAdminDonationQueue({ store }, baseInput({ page: 1, pageSize: 7 }));
 
-    expect(store.calls).toEqual([{ foodCategoryId: null, limit: 2 }]);
-    expect(items.map((item) => item.donationId)).toEqual(["a", "b"]);
+    expect(store.calls).toEqual([
+      { foodCategoryId: 3, nameQuery: "Maria", order: "desc", skip: 10, take: 10 },
+      { foodCategoryId: null, nameQuery: undefined, order: "asc", skip: 0, take: 7 },
+    ]);
+  });
+
+  it("trims rows the store returns beyond the page size", async () => {
+    const store: AdminDonationQueueStore = {
+      async findDonationQueue(): Promise<AdminDonationQueuePage> {
+        return {
+          rows: [row({ donationId: "a" }), row({ donationId: "b" }), row({ donationId: "c" })],
+          total: 3,
+          categories: CATEGORIES,
+        };
+      },
+    };
+
+    const result = await listAdminDonationQueue({ store }, baseInput({ pageSize: 2 }));
+
+    expect(result.donations.map((item) => item.donationId)).toEqual(["a", "b"]);
+    expect(result.total).toBe(3);
+    expect(result.page).toBe(1);
+    expect(result.pageSize).toBe(2);
   });
 
   it("maps an empty pickup address to null and keeps a real one", async () => {
@@ -63,9 +105,9 @@ describe("listAdminDonationQueue", () => {
       row({ donationId: "real-address", pickupAddress: "12 Mabini St, Quezon City" }),
     ];
 
-    const items = await listAdminDonationQueue({ store }, { limit: 50 });
+    const { donations } = await listAdminDonationQueue({ store }, baseInput());
 
-    expect(items.map((item) => item.pickupAddress)).toEqual([
+    expect(donations.map((item) => item.pickupAddress)).toEqual([
       null,
       null,
       "12 Mabini St, Quezon City",
@@ -84,9 +126,9 @@ describe("listAdminDonationQueue", () => {
     });
     store.rows = [leaky];
 
-    const items = await listAdminDonationQueue({ store }, { limit: 50 });
+    const { donations } = await listAdminDonationQueue({ store }, baseInput());
 
-    expect(Object.keys(items[0] ?? {}).sort()).toEqual([
+    expect(Object.keys(donations[0] ?? {}).sort()).toEqual([
       "category",
       "donationId",
       "donorName",
@@ -98,27 +140,65 @@ describe("listAdminDonationQueue", () => {
       "portions",
       "postedAt",
     ]);
-    const serialized = JSON.stringify(items);
+    const serialized = JSON.stringify(donations);
     for (const leaked of ["donor@example.com", "+639170000000", "donor-user-id", "address-id", "qr-token-value", "secret.jpg"]) {
       expect(serialized).not.toContain(leaked);
     }
   });
 
-  it("passes the category filter and the limit through, and asks for every category when absent", async () => {
+  it("passes the categories through", async () => {
     const store = new FakeQueueStore();
+    store.rows = [row()];
 
-    await listAdminDonationQueue({ store }, { limit: 50 });
-    await listAdminDonationQueue({ store }, { limit: 7, foodCategoryId: 3 });
+    const result = await listAdminDonationQueue({ store }, baseInput());
 
-    expect(store.calls).toEqual([
-      { foodCategoryId: null, limit: 50 },
-      { foodCategoryId: 3, limit: 7 },
-    ]);
+    expect(result.categories).toEqual(CATEGORIES);
   });
 
-  it("returns an empty list when the store has nothing", async () => {
+  it("returns an empty page with total 0 and page 1 when the store has nothing", async () => {
     const store = new FakeQueueStore();
 
-    expect(await listAdminDonationQueue({ store }, { limit: 50 })).toEqual([]);
+    expect(await listAdminDonationQueue({ store }, baseInput())).toEqual({
+      donations: [],
+      total: 0,
+      page: 1,
+      pageSize: 10,
+      categories: CATEGORIES,
+    });
+  });
+
+  it("serves the last page when the requested page is past the end", async () => {
+    const store = new FakeQueueStore();
+    store.rows = Array.from({ length: 25 }, (_, i) => row({ donationId: `d${i + 1}` }));
+
+    const result = await listAdminDonationQueue(
+      { store },
+      baseInput({ page: 9, pageSize: 10 }),
+    );
+
+    expect(result.page).toBe(3);
+    expect(result.total).toBe(25);
+    expect(result.donations).toHaveLength(5);
+    expect(store.calls.map((call) => call.skip)).toEqual([80, 20]);
+  });
+
+  it("fails after three reads instead of reporting a page it did not read", async () => {
+    const calls: AdminDonationQueueQuery[] = [];
+    const totals = [80, 60, 40];
+    const store: AdminDonationQueueStore = {
+      async findDonationQueue(query): Promise<AdminDonationQueuePage> {
+        calls.push(query);
+        return {
+          rows: [],
+          total: totals[Math.min(calls.length - 1, totals.length - 1)] ?? 0,
+          categories: CATEGORIES,
+        };
+      },
+    };
+
+    await expect(
+      listAdminDonationQueue({ store }, baseInput({ page: 10, pageSize: 10 })),
+    ).rejects.toBeInstanceOf(DonationQueueChangedError);
+    expect(calls).toHaveLength(3);
   });
 });
