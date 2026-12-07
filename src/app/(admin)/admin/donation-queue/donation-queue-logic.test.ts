@@ -1,21 +1,25 @@
 import { describe, expect, it } from "vitest";
 import {
+  ALL_CATEGORIES,
   NOTICE,
   PAGE_SIZE,
   buildCategoryOptions,
+  buildQueueUrl,
+  emptyStateKind,
   expiryLabel,
-  filterRows,
   pageCount,
-  pageSlice,
   parseQueueResponse,
+  queuePrefetchKey,
+  queueRequestKey,
+  queueRequestMatches,
   reportDetail,
   safePage,
-  sortByDeadline,
   summaryText,
   transitionFailure,
   validateReason,
   windowLabel,
   type DonationQueueJson,
+  type QueueRequest,
 } from "./donation-queue-logic";
 
 function row(overrides: Partial<DonationQueueJson> = {}): DonationQueueJson {
@@ -30,6 +34,22 @@ function row(overrides: Partial<DonationQueueJson> = {}): DonationQueueJson {
     pickupStart: "2026-11-04T15:00:00.000Z",
     pickupEnd: "2026-11-04T17:00:00.000Z",
     postedAt: "2026-11-03T08:00:00.000Z",
+    ...overrides,
+  };
+}
+
+function request(overrides: Partial<QueueRequest> = {}): QueueRequest {
+  return { search: "", category: ALL_CATEGORIES, order: "asc", page: 1, ...overrides };
+}
+
+/** A well-formed queue answer to be broken one field at a time. */
+function queueBody(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    donations: [row()],
+    total: 1,
+    page: 1,
+    pageSize: 10,
+    categories: [{ id: 3, name: "Bakery" }],
     ...overrides,
   };
 }
@@ -76,116 +96,201 @@ describe("expiryLabel", () => {
   });
 });
 
+describe("buildQueueUrl", () => {
+  function params(url: string): URLSearchParams {
+    return new URL(url, "https://foodlink.test").searchParams;
+  }
+
+  it("sends the page, the fixed page size and the order", () => {
+    const url = buildQueueUrl(request({ page: 4, order: "desc" }));
+    expect(url.startsWith("/api/admin/donations/queue?")).toBe(true);
+    const search = params(url);
+    expect(search.get("page")).toBe("4");
+    expect(search.get("pageSize")).toBe("10");
+    expect(search.get("order")).toBe("desc");
+    expect(search.get("q")).toBeNull();
+    expect(search.get("foodCategoryId")).toBeNull();
+  });
+
+  it("trims the search and omits a blank one", () => {
+    expect(params(buildQueueUrl(request({ search: "  bread  " }))).get("q")).toBe("bread");
+    expect(params(buildQueueUrl(request({ search: "   " }))).get("q")).toBeNull();
+  });
+
+  it("cuts the search to the first 100 characters", () => {
+    const search = params(buildQueueUrl(request({ search: "  " + "x".repeat(120) }))).get("q");
+    expect(search).toBe("x".repeat(100));
+  });
+
+  it("sends a category id and omits every category", () => {
+    expect(params(buildQueueUrl(request({ category: "7" }))).get("foodCategoryId")).toBe("7");
+    expect(
+      params(buildQueueUrl(request({ category: ALL_CATEGORIES }))).get("foodCategoryId"),
+    ).toBeNull();
+  });
+
+  it("never sends the removed limit", () => {
+    expect(params(buildQueueUrl(request())).get("limit")).toBeNull();
+  });
+});
+
+describe("parseQueueResponse", () => {
+  it("reads the whole page", () => {
+    const body = {
+      donations: [row()],
+      total: 24,
+      page: 2,
+      pageSize: 10,
+      categories: [
+        { id: 3, name: "Bakery" },
+        { id: 1, name: "Fresh produce" },
+      ],
+    };
+    expect(parseQueueResponse(body)).toEqual({
+      rows: [row()],
+      total: 24,
+      page: 2,
+      pageSize: 10,
+      categories: [
+        { id: 3, name: "Bakery" },
+        { id: 1, name: "Fresh produce" },
+      ],
+    });
+  });
+
+  it("accepts an empty page", () => {
+    expect(parseQueueResponse(queueBody({ donations: [], total: 0, categories: [] }))).toEqual({
+      rows: [],
+      total: 0,
+      page: 1,
+      pageSize: 10,
+      categories: [],
+    });
+  });
+
+  it("refuses a body that is not an object", () => {
+    for (const value of [null, undefined, "x", 5, []]) {
+      expect(parseQueueResponse(value)).toBeNull();
+    }
+  });
+
+  it("refuses a missing or unreadable donations list", () => {
+    expect(
+      parseQueueResponse({ total: 0, page: 1, pageSize: 10, categories: [] }),
+    ).toBeNull();
+    expect(parseQueueResponse(queueBody({ donations: "x" }))).toBeNull();
+    expect(parseQueueResponse(queueBody({ donations: [{ ...row(), portions: "24" }] }))).toBeNull();
+  });
+
+  it("refuses a total, page or page size that is not a finite non-negative integer", () => {
+    for (const field of ["total", "page", "pageSize"]) {
+      for (const value of [-1, 1.5, "1", Number.NaN, Number.POSITIVE_INFINITY, null]) {
+        expect(parseQueueResponse(queueBody({ [field]: value }))).toBeNull();
+      }
+    }
+  });
+
+  it("refuses categories that are not an array of an integer id and a name", () => {
+    for (const categories of [
+      "x",
+      [{ id: 1.5, name: "Bakery" }],
+      [{ id: "1", name: "Bakery" }],
+      [{ id: 1, name: 5 }],
+      [{ id: 1 }],
+    ]) {
+      expect(parseQueueResponse(queueBody({ categories }))).toBeNull();
+    }
+  });
+});
+
+describe("queueRequestKey", () => {
+  it("is the same for the same request", () => {
+    expect(queueRequestKey(request())).toBe(queueRequestKey(request()));
+  });
+
+  it("ignores spaces and characters past the 100-char cut", () => {
+    expect(queueRequestKey(request({ search: "  bread  " }))).toBe(
+      queueRequestKey(request({ search: "bread" })),
+    );
+    expect(queueRequestKey(request({ search: "x".repeat(101) }))).toBe(
+      queueRequestKey(request({ search: "x".repeat(100) })),
+    );
+  });
+
+  it("changes with each part of the request", () => {
+    const base = queueRequestKey(request());
+    for (const changed of [
+      request({ search: "bread" }),
+      request({ category: "3" }),
+      request({ order: "desc" }),
+      request({ page: 2 }),
+    ]) {
+      expect(queueRequestKey(changed)).not.toBe(base);
+    }
+  });
+});
+
+describe("queuePrefetchKey", () => {
+  it("is not the request key it holds", () => {
+    expect(queuePrefetchKey(request())).not.toBe(queueRequestKey(request()));
+  });
+});
+
+describe("queueRequestMatches", () => {
+  it("matches the request the rows were loaded for, after trimming", () => {
+    expect(queueRequestMatches(request({ search: "bread" }), request({ search: " bread " }))).toBe(
+      true,
+    );
+  });
+
+  it("does not match without loaded rows or with any part changed", () => {
+    expect(queueRequestMatches(null, request())).toBe(false);
+    expect(queueRequestMatches(request(), request({ search: "bread" }))).toBe(false);
+    expect(queueRequestMatches(request(), request({ category: "3" }))).toBe(false);
+    expect(queueRequestMatches(request(), request({ order: "desc" }))).toBe(false);
+    expect(queueRequestMatches(request(), request({ page: 2 }))).toBe(false);
+  });
+});
+
+describe("emptyStateKind", () => {
+  it("has no empty state when the server found rows", () => {
+    expect(emptyStateKind(request(), 1)).toBeNull();
+    expect(emptyStateKind(request({ search: "bread" }), 1)).toBeNull();
+    expect(emptyStateKind(request({ category: "3" }), 1)).toBeNull();
+  });
+
+  it("earns the queue empty state only with no search and every category", () => {
+    expect(emptyStateKind(request(), 0)).toBe("queue");
+    expect(emptyStateKind(request({ search: "   " }), 0)).toBe("queue");
+  });
+
+  it("earns the filters empty state when a search or a category removed every row", () => {
+    expect(emptyStateKind(request({ search: "bread" }), 0)).toBe("filters");
+    expect(emptyStateKind(request({ category: "3" }), 0)).toBe("filters");
+  });
+});
+
 describe("buildCategoryOptions", () => {
-  it("starts with All categories and lists each loaded category once, sorted", () => {
-    const rows = [
-      row({ category: "Fresh produce" }),
-      row({ category: "Bakery" }),
-      row({ category: "Bakery" }),
-    ];
-    expect(buildCategoryOptions(rows)).toEqual([
+  it("starts with All categories and uses the category id as the value", () => {
+    expect(
+      buildCategoryOptions([
+        { id: 3, name: "Bakery" },
+        { id: 1, name: "Fresh produce" },
+      ]),
+    ).toEqual([
       { value: "all", label: "All categories" },
-      { value: "Bakery", label: "Bakery" },
-      { value: "Fresh produce", label: "Fresh produce" },
+      { value: "3", label: "Bakery" },
+      { value: "1", label: "Fresh produce" },
     ]);
   });
 
-  it("offers only All categories for an empty queue", () => {
+  it("offers only All categories when the server lists none", () => {
     expect(buildCategoryOptions([])).toEqual([{ value: "all", label: "All categories" }]);
   });
 });
 
-describe("filterRows", () => {
-  const rows = [
-    row({ donationId: "a", foodName: "Banana bread", donorName: "Test Donor", category: "Bakery" }),
-    row({
-      donationId: "b",
-      foodName: "Whole vegetables",
-      donorName: "Central Produce Stall",
-      category: "Fresh produce",
-    }),
-    row({
-      donationId: "c",
-      foodName: "Pan de sal",
-      donorName: "Green Table",
-      category: "Bakery",
-    }),
-  ];
-
-  it("matches the food name, case-insensitively", () => {
-    expect(filterRows(rows, { query: "BREAD", category: "all" }).map((r) => r.donationId)).toEqual([
-      "a",
-    ]);
-  });
-
-  it("matches the donor name, case-insensitively", () => {
-    expect(
-      filterRows(rows, { query: "green table", category: "all" }).map((r) => r.donationId),
-    ).toEqual(["c"]);
-  });
-
-  it("trims the search and treats it as no filter when blank", () => {
-    expect(filterRows(rows, { query: "  pan  ", category: "all" })).toHaveLength(1);
-    expect(filterRows(rows, { query: "   ", category: "all" })).toHaveLength(3);
-  });
-
-  it("filters by category and combines it with the search", () => {
-    expect(filterRows(rows, { query: "", category: "Bakery" }).map((r) => r.donationId)).toEqual([
-      "a",
-      "c",
-    ]);
-    expect(
-      filterRows(rows, { query: "bread", category: "Fresh produce" }).map((r) => r.donationId),
-    ).toEqual([]);
-  });
-
-  it("returns every row when no filter is set", () => {
-    expect(filterRows(rows, { query: "", category: "all" })).toHaveLength(3);
-  });
-});
-
-describe("sortByDeadline", () => {
-  const rows = [
-    row({ donationId: "late", pickupEnd: "2026-11-04T18:00:00.000Z" }),
-    row({ donationId: "early", pickupEnd: "2026-11-04T16:00:00.000Z" }),
-    row({ donationId: "middle", pickupEnd: "2026-11-04T17:00:00.000Z" }),
-  ];
-
-  it("puts the soonest pickup end first when ascending", () => {
-    expect(sortByDeadline(rows, true).map((r) => r.donationId)).toEqual([
-      "early",
-      "middle",
-      "late",
-    ]);
-  });
-
-  it("reverses the order when descending", () => {
-    expect(sortByDeadline(rows, false).map((r) => r.donationId)).toEqual([
-      "late",
-      "middle",
-      "early",
-    ]);
-  });
-
-  it("keeps a missing or unreadable pickup end last in both directions", () => {
-    const withNull = rows.concat([row({ donationId: "none", pickupEnd: null })]);
-    expect(sortByDeadline(withNull, true).at(-1)?.donationId).toBe("none");
-    expect(sortByDeadline(withNull, false).at(-1)?.donationId).toBe("none");
-  });
-
-  it("does not change the input array", () => {
-    const order = rows.map((r) => r.donationId);
-    sortByDeadline(rows, false);
-    expect(rows.map((r) => r.donationId)).toEqual(order);
-  });
-});
-
 describe("paging", () => {
-  const rows = Array.from({ length: 24 }, (_value, index) =>
-    row({ donationId: String(index + 1) }),
-  );
-
-  it("counts the pages, never below 1", () => {
+  it("counts the pages of the server total, never below 1", () => {
     expect(PAGE_SIZE).toBe(10);
     expect(pageCount(24)).toBe(3);
     expect(pageCount(20)).toBe(2);
@@ -197,21 +302,16 @@ describe("paging", () => {
     expect(safePage(9, 24)).toBe(3);
     expect(safePage(0, 24)).toBe(1);
     expect(safePage(2, 24)).toBe(2);
+    expect(safePage(1, 0)).toBe(1);
   });
 
-  it("slices the requested page", () => {
-    expect(pageSlice(rows, 1).map((r) => r.donationId)).toEqual(
-      Array.from({ length: 10 }, (_value, index) => String(index + 1)),
-    );
-    expect(pageSlice(rows, 3).map((r) => r.donationId)).toEqual(["21", "22", "23", "24"]);
-    expect(pageSlice(rows, 9).map((r) => r.donationId)).toEqual(["21", "22", "23", "24"]);
-  });
-
-  it("writes the summary in the static page's format", () => {
+  it("writes the summary from the server's page and total", () => {
     expect(summaryText({ page: 1, total: 24 })).toBe("Showing 1–10 of 24");
+    expect(summaryText({ page: 2, total: 24 })).toBe("Showing 11–20 of 24");
     expect(summaryText({ page: 3, total: 24 })).toBe("Showing 21–24 of 24");
     expect(summaryText({ page: 9, total: 24 })).toBe("Showing 21–24 of 24");
     expect(summaryText({ page: 1, total: 0 })).toBe("Showing 0–0 of 0");
+    expect(summaryText({ page: 1, total: 24, pageSize: 5 })).toBe("Showing 1–5 of 24");
   });
 });
 
@@ -339,24 +439,5 @@ describe("reportDetail", () => {
       packaging: "Packaging not recorded",
       allergens: "Not recorded",
     });
-  });
-});
-
-describe("parseQueueResponse", () => {
-  it("accepts the queue answer", () => {
-    const parsed = parseQueueResponse({ donations: [row()] });
-    expect(parsed).toHaveLength(1);
-    expect(parsed?.[0]?.donationId).toBe("11111111-1111-4111-8111-111111111111");
-  });
-
-  it("accepts an empty queue", () => {
-    expect(parseQueueResponse({ donations: [] })).toEqual([]);
-  });
-
-  it("refuses anything that is not the queue shape", () => {
-    for (const value of [null, undefined, "x", 5, [], {}, { donations: "x" }]) {
-      expect(parseQueueResponse(value)).toBeNull();
-    }
-    expect(parseQueueResponse({ donations: [{ ...row(), portions: "24" }] })).toBeNull();
   });
 });
