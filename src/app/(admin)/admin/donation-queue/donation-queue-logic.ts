@@ -2,16 +2,22 @@ import { z } from "zod";
 import { formatDateTime, formatWindow } from "@/app/(donor)/donor/donate/review-logic";
 
 export const REQUEST_TIMEOUT_MS = 10_000;
-export const QUEUE_LIMIT = 100;
 export const PAGE_SIZE = 10;
 export const REASON_MAX = 500;
+/** The server refuses a longer search; the typed text is cut to the same length. */
+export const SEARCH_MAX = 100;
+/** Wait this long after the last keystroke before asking the server. */
+export const QUEUE_SEARCH_DEBOUNCE_MS = 300;
+/** A prefetched page is used only while it is younger than this. */
+export const QUEUE_PREFETCH_TTL_MS = 60_000;
+/** The select's value when every category is shown. */
+export const ALL_CATEGORIES = "all";
 
 /** The static page's sentence; also shown when a refusal says the row was already handled. */
 export const NOTICE =
   "If another staff member has already handled the donation, no duplicate acceptance is created. Refresh the queue.";
 
 const DASH = "—";
-const ALL_CATEGORIES = "all";
 
 /** One queue row as JSON arrives: AdminDonationQueueItem with ISO date strings. */
 export type DonationQueueJson = {
@@ -40,12 +46,104 @@ const queueItemSchema = z.object({
   postedAt: z.string().nullable(),
 });
 
-const queueResponseSchema = z.object({ donations: z.array(queueItemSchema) });
+/** One category the server offers in the filter; only the id and the name leave it. */
+export type QueueCategory = { id: number; name: string };
 
-/** The queue answer if it has the expected shape, otherwise null. */
-export function parseQueueResponse(body: unknown): DonationQueueJson[] | null {
+const queueCategorySchema = z.object({ id: z.number().int(), name: z.string() });
+
+const queueResponseSchema = z.object({
+  donations: z.array(queueItemSchema),
+  total: z.number().int().nonnegative(),
+  page: z.number().int().nonnegative(),
+  pageSize: z.number().int().nonnegative(),
+  categories: z.array(queueCategorySchema),
+});
+
+/** One page of the queue, with the page the server actually served. */
+export type DonationQueuePage = {
+  rows: DonationQueueJson[];
+  total: number;
+  page: number;
+  pageSize: number;
+  categories: QueueCategory[];
+};
+
+/** The queue answer as one page, or null on any wrong shape. */
+export function parseQueueResponse(body: unknown): DonationQueuePage | null {
   const parsed = queueResponseSchema.safeParse(body);
-  return parsed.success ? parsed.data.donations : null;
+  if (!parsed.success) return null;
+  return {
+    rows: parsed.data.donations,
+    total: parsed.data.total,
+    page: parsed.data.page,
+    pageSize: parsed.data.pageSize,
+    categories: parsed.data.categories,
+  };
+}
+
+/** The sort the Deadline toggle asks for. */
+export type QueueOrder = "asc" | "desc";
+
+/** Identity of one queue request: the normalised search, category, sort and page. */
+export type QueueRequest = {
+  search: string;
+  category: string;
+  order: QueueOrder;
+  page: number;
+};
+
+/** The search as the server takes it: trimmed and cut to the first 100 characters. */
+export function normalizeSearch(text: string): string {
+  return text.trim().slice(0, SEARCH_MAX);
+}
+
+/** The queue URL for one request: a fixed page size and never the removed `limit`. */
+export function buildQueueUrl(request: QueueRequest): string {
+  const params = new URLSearchParams({
+    page: String(request.page),
+    pageSize: String(PAGE_SIZE),
+    order: request.order,
+  });
+  const q = normalizeSearch(request.search);
+  if (q !== "") params.set("q", q);
+  if (request.category !== ALL_CATEGORIES) {
+    params.set("foodCategoryId", request.category);
+  }
+  return `/api/admin/donations/queue?${params.toString()}`;
+}
+
+/** Identity of one request; two runs with the same key ask for the same rows. */
+export function queueRequestKey(request: QueueRequest): string {
+  return [
+    normalizeSearch(request.search),
+    request.category,
+    request.order,
+    String(request.page),
+  ].join("\u0000");
+}
+
+/** The single-entry prefetch cache: the request it holds. */
+export function queuePrefetchKey(request: QueueRequest): string {
+  return `${queueRequestKey(request)}\u0000prefetch`;
+}
+
+/** True when the rows on screen were loaded for exactly this request. */
+export function queueRequestMatches(
+  loaded: QueueRequest | null,
+  wanted: QueueRequest,
+): boolean {
+  return loaded !== null && queueRequestKey(loaded) === queueRequestKey(wanted);
+}
+
+/** Which empty state the loaded request earns; null when it has rows. */
+export function emptyStateKind(
+  request: QueueRequest,
+  total: number,
+): "queue" | "filters" | null {
+  if (total > 0) return null;
+  return normalizeSearch(request.search) === "" && request.category === ALL_CATEGORIES
+    ? "queue"
+    : "filters";
 }
 
 /** "4 Nov 2026 · 3:00–5:00 PM" in the browser time zone; a dash when either end is missing. */
@@ -72,48 +170,13 @@ export function addressLabel(address: string | null): string {
   return address === null || address.trim() === "" ? DASH : address;
 }
 
-/** "All categories" plus every category on the loaded rows, sorted. */
+/** "All categories" plus the server's category ids as string values, in its order. */
 export function buildCategoryOptions(
-  rows: readonly DonationQueueJson[],
+  categories: readonly QueueCategory[],
 ): { value: string; label: string }[] {
-  const names = Array.from(new Set(rows.map((row) => row.category))).sort();
   return [{ value: ALL_CATEGORIES, label: "All categories" }].concat(
-    names.map((name) => ({ value: name, label: name })),
+    categories.map((category) => ({ value: String(category.id), label: category.name })),
   );
-}
-
-/** Search food and donor name (case-insensitive) and, optionally, one category. */
-export function filterRows(
-  rows: readonly DonationQueueJson[],
-  input: { query: string; category: string },
-): DonationQueueJson[] {
-  const q = input.query.trim().toLowerCase();
-  return rows.filter((row) => {
-    if (input.category !== ALL_CATEGORIES && row.category !== input.category) return false;
-    if (q === "") return true;
-    return row.foodName.toLowerCase().includes(q) || row.donorName.toLowerCase().includes(q);
-  });
-}
-
-function deadlineMs(row: DonationQueueJson): number | null {
-  if (row.pickupEnd === null) return null;
-  const ms = Date.parse(row.pickupEnd);
-  return Number.isNaN(ms) ? null : ms;
-}
-
-/** Soonest pickup end first when ascending; a missing or unreadable end sorts last either way. */
-export function sortByDeadline(
-  rows: readonly DonationQueueJson[],
-  ascending: boolean,
-): DonationQueueJson[] {
-  return [...rows].sort((a, b) => {
-    const first = deadlineMs(a);
-    const second = deadlineMs(b);
-    if (first === null && second === null) return 0;
-    if (first === null) return 1;
-    if (second === null) return -1;
-    return ascending ? first - second : second - first;
-  });
 }
 
 /** At least 1, so the pager never gets zero pages. */
@@ -127,13 +190,7 @@ export function safePage(page: number, total: number, pageSize: number = PAGE_SI
   return Math.min(Math.max(1, page), pageCount(total, pageSize));
 }
 
-/** The rows of one page; a page past the end is an empty slice. */
-export function pageSlice<T>(rows: readonly T[], page: number, pageSize: number = PAGE_SIZE): T[] {
-  const start = (safePage(page, rows.length, pageSize) - 1) * pageSize;
-  return rows.slice(start, start + pageSize);
-}
-
-/** "Showing 1–10 of 24", as on the static page. */
+/** "Showing 1–10 of 24", from the server's page and total. */
 export function summaryText(input: {
   page: number;
   total: number;
@@ -288,11 +345,4 @@ export function reportDetail(report: unknown, timeZone?: string): ReportDetail {
   }
 
   return { expiry: expiryLabel(pickupEnd, timeZone), packaging, allergens };
-}
-
-/** A notice when the queue came back full, so a cutoff at the limit is never silent. */
-export function queueLimitNotice(total: number): string | null {
-  return total >= QUEUE_LIMIT
-    ? "Showing the first " + String(QUEUE_LIMIT) + " donations. More may be waiting."
-    : null;
 }
