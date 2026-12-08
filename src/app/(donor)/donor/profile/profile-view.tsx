@@ -6,6 +6,7 @@ import { FeedbackBanner } from "@/components/shared/feedback-banner";
 import { PageHeader } from "@/components/shared/page-header";
 import { SectionCard } from "@/components/shared/section-card";
 import { Button } from "@/components/ui/button";
+import { SignOutButton } from "@/features/auth/sign-out-button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import type { DonorProfile } from "@/contracts/donor-profile";
@@ -271,7 +272,7 @@ export function ProfileView() {
   const failed = load.status === "error" ? loadFailureBanner(load.failure) : null;
 
   return (
-    <div className="space-y-10">
+    <div className="[&>*+*]:mt-10">
       <PageHeader
         title="Your profile"
         description="Keep your contact and pickup information up to date."
@@ -452,6 +453,8 @@ export function ProfileView() {
           </div>
         </>
       ) : null}
+
+      <SignOutButton className="h-[53px] w-full justify-center rounded-sm border border-border bg-card text-base font-semibold md:hidden" />
     </div>
   );
 }
