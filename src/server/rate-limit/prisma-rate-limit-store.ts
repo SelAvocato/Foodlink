@@ -28,14 +28,20 @@ export const prismaRateLimitStore: ReleasableRateLimitStore = {
   },
 
   async release(bucket, keyHash, windowStart) {
-    // One statement, two disjoint branches: CHECK (hit_count > 0) forbids
-    // decrementing a row from 1, so that row is deleted instead.
-    await prisma.$executeRaw`
-      WITH decremented AS (
+    // Two statements, each with its own snapshot. CHECK (hit_count > 0) forbids
+    // decrementing a row from 1, so that row is deleted instead. One combined
+    // statement raced: two releases at 2 could both skip the DELETE and leave 1
+    // counted. The second pass covers an attempt changing the row in between.
+    for (let pass = 0; pass < 2; pass += 1) {
+      const decremented = await prisma.$executeRaw`
         UPDATE rate_limit_counters SET hit_count = hit_count - 1
-        WHERE bucket = ${bucket} AND key_hash = ${keyHash} AND window_start = ${windowStart}::timestamptz AND hit_count > 1
-        RETURNING 1)
-      DELETE FROM rate_limit_counters
-      WHERE bucket = ${bucket} AND key_hash = ${keyHash} AND window_start = ${windowStart}::timestamptz AND hit_count = 1`;
+        WHERE bucket = ${bucket} AND key_hash = ${keyHash} AND window_start = ${windowStart}::timestamptz AND hit_count > 1`;
+      if (decremented > 0) return;
+
+      const deleted = await prisma.$executeRaw`
+        DELETE FROM rate_limit_counters
+        WHERE bucket = ${bucket} AND key_hash = ${keyHash} AND window_start = ${windowStart}::timestamptz AND hit_count = 1`;
+      if (deleted > 0) return;
+    }
   },
 };
