@@ -1,5 +1,5 @@
 import { prisma } from "@/server/db";
-import type { RateLimitStore } from "@/server/rate-limit/rate-limit";
+import type { ReleasableRateLimitStore } from "@/server/rate-limit/rate-limit";
 
 type RateLimitRow = {
   hit_count: number;
@@ -11,7 +11,7 @@ type RateLimitRow = {
  * One upsert per hit. date_bin builds the fixed window from the database clock,
  * so every app instance counts into the same row.
  */
-export const prismaRateLimitStore: RateLimitStore = {
+export const prismaRateLimitStore: ReleasableRateLimitStore = {
   async hit(bucket, keyHash, windowSeconds) {
     const rows = await prisma.$queryRaw<RateLimitRow[]>`
       INSERT INTO rate_limit_counters (bucket, key_hash, window_start)
@@ -25,5 +25,17 @@ export const prismaRateLimitStore: RateLimitStore = {
     }
 
     return { count: row.hit_count, windowStart: row.window_start, now: row.db_now };
+  },
+
+  async release(bucket, keyHash, windowStart) {
+    // One statement, two disjoint branches: CHECK (hit_count > 0) forbids
+    // decrementing a row from 1, so that row is deleted instead.
+    await prisma.$executeRaw`
+      WITH decremented AS (
+        UPDATE rate_limit_counters SET hit_count = hit_count - 1
+        WHERE bucket = ${bucket} AND key_hash = ${keyHash} AND window_start = ${windowStart}::timestamptz AND hit_count > 1
+        RETURNING 1)
+      DELETE FROM rate_limit_counters
+      WHERE bucket = ${bucket} AND key_hash = ${keyHash} AND window_start = ${windowStart}::timestamptz AND hit_count = 1`;
   },
 };
