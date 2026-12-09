@@ -251,6 +251,7 @@ export function ScreeningReviewsView() {
                     </div>
                   ) : (
                     <>
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img
                         src={current.photoUrl}
                         alt="Food photo submitted for screening"

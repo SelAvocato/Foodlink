@@ -146,6 +146,7 @@ export function DropoffView({
 
       {photoFile !== null && previewUrl !== null ? (
         <div className="mt-4">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             src={previewUrl}
             alt="Handover photo"
