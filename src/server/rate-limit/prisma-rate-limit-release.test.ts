@@ -25,7 +25,7 @@ function sqlOf(mock: typeof txMock.$queryRaw, index = 0) {
 }
 
 // These tests use a mocked client, so they pin the statements and their order.
-// They cannot prove the locking itself: that was checked by hand with two psql sessions.
+// They cannot prove the locking itself: prisma-rate-limit-release.db.test.ts does, against a real database.
 describe("prismaRateLimitStore.release", () => {
   it("locks the row, then decrements it with one UPDATE when the count is above 1", async () => {
     txMock.$queryRaw.mockResolvedValueOnce([{ hit_count: 3 }]);
