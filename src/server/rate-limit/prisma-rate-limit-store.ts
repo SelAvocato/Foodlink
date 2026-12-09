@@ -28,20 +28,30 @@ export const prismaRateLimitStore: ReleasableRateLimitStore = {
   },
 
   async release(bucket, keyHash, windowStart) {
-    // Two statements, each with its own snapshot. CHECK (hit_count > 0) forbids
-    // decrementing a row from 1, so that row is deleted instead. One combined
-    // statement raced: two releases at 2 could both skip the DELETE and leave 1
-    // counted. The second pass covers an attempt changing the row in between.
-    for (let pass = 0; pass < 2; pass += 1) {
-      const decremented = await prisma.$executeRaw`
-        UPDATE rate_limit_counters SET hit_count = hit_count - 1
-        WHERE bucket = ${bucket} AND key_hash = ${keyHash} AND window_start = ${windowStart}::timestamptz AND hit_count > 1`;
-      if (decremented > 0) return;
+    // CHECK (hit_count > 0) forbids decrementing a row from 1, so that row is
+    // deleted instead. The row is locked FOR UPDATE before the choice is made and
+    // the lock lasts until the change commits, so two releases (or a release and
+    // a new hit) on the same row cannot act on a stale count. Separate autocommit
+    // statements could not promise that: with several parallel attempts the row
+    // can move between the UPDATE and the DELETE and leave one attempt counted.
+    await prisma.$transaction(async (tx) => {
+      const rows = await tx.$queryRaw<{ hit_count: number }[]>`
+        SELECT hit_count FROM rate_limit_counters
+        WHERE bucket = ${bucket} AND key_hash = ${keyHash} AND window_start = ${windowStart}::timestamptz
+        FOR UPDATE`;
+      const row = rows[0];
+      if (!row) return;
 
-      const deleted = await prisma.$executeRaw`
+      if (row.hit_count > 1) {
+        await tx.$executeRaw`
+          UPDATE rate_limit_counters SET hit_count = hit_count - 1
+          WHERE bucket = ${bucket} AND key_hash = ${keyHash} AND window_start = ${windowStart}::timestamptz`;
+        return;
+      }
+
+      await tx.$executeRaw`
         DELETE FROM rate_limit_counters
-        WHERE bucket = ${bucket} AND key_hash = ${keyHash} AND window_start = ${windowStart}::timestamptz AND hit_count = 1`;
-      if (deleted > 0) return;
-    }
+        WHERE bucket = ${bucket} AND key_hash = ${keyHash} AND window_start = ${windowStart}::timestamptz`;
+    });
   },
 };
