@@ -3,9 +3,11 @@
 import { type ChangeEvent, type RefObject } from "react";
 import { FeedbackBanner } from "@/components/shared/feedback-banner";
 import { CameraScanner } from "../../../scan/camera-scanner";
+import { ScanSafetyNotice } from "@/features/volunteer/scan-states";
 
 type ScanState = "idle" | "scanning" | "verified" | "failed";
 type PhotoStatus = "idle" | "uploading" | "uploaded" | "failed";
+type ScanSafetyKind = "qr_unverified" | "already_picked_up" | "screening_flagged" | "screening_review" | null;
 
 const PRIMARY = "bg-[#176448] text-white enabled:hover:bg-[#12513a]";
 const OUTLINE =
@@ -19,7 +21,8 @@ type DropoffViewProps = {
   cameraOn: boolean;
   toggleCamera: () => void;
   scanState: ScanState;
-  scanError: string | null;
+  scanError: { status: number; code: string } | null;
+  scanSafetyKind: ScanSafetyKind;
   cameraMessage: string | null;
   onScanDecoded: (text: string) => void;
   onCameraError: (kind: "denied" | "unavailable") => void;
@@ -45,6 +48,7 @@ export function DropoffView({
   toggleCamera,
   scanState,
   scanError,
+  scanSafetyKind,
   cameraMessage,
   onScanDecoded,
   onCameraError,
@@ -106,10 +110,12 @@ export function DropoffView({
         <FeedbackBanner tone="success" title="Drop-off QR verified" />
       ) : null}
 
-      {scanError !== null ? (
+      {scanSafetyKind !== null ? (
+        <ScanSafetyNotice kind={scanSafetyKind} />
+      ) : scanError !== null ? (
         <FeedbackBanner
           tone="error"
-          title={scanError}
+          title="Could not reach the server."
           action={{ label: "Try again", onClick: retryScan }}
         />
       ) : null}

@@ -13,6 +13,7 @@ import {
   revokePreview,
   subtitle,
 } from "./dropoff-logic";
+import { mapScanError, type ScanApiError } from "@/features/volunteer/scan-states/map-scan-error";
 type ScanState = "idle" | "scanning" | "verified" | "failed";
 type PhotoStatus = "idle" | "uploading" | "uploaded" | "failed";
 
@@ -29,7 +30,7 @@ export function DropoffScreen({ task }: { task: TaskDetail }) {
 
   const [cameraOn, setCameraOn] = useState(false);
   const [scanState, setScanState] = useState<ScanState>("idle");
-  const [scanError, setScanError] = useState<string | null>(null);
+  const [scanError, setScanError] = useState<ScanApiError | null>(null);
   const [cameraMessage, setCameraMessage] = useState<string | null>(null);
   const [photoFile, setPhotoFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
@@ -43,6 +44,8 @@ export function DropoffScreen({ task }: { task: TaskDetail }) {
 
   const scanVerified = scanState === "verified";
   const confirmDisabled = !(scanVerified && photoStatus === "uploaded");
+
+  const scanSafetyKind = scanError ? mapScanError(scanError, "dropoff") : null;
 
   const submitToken = useCallback(
     async (token: string) => {
@@ -63,7 +66,7 @@ export function DropoffScreen({ task }: { task: TaskDetail }) {
 
         if (run !== runRef.current) return;
 
-        await response.json().catch(() => null);
+        const body = await response.json().catch(() => null);
 
         if (response.status === 200) {
           setScanState("verified");
@@ -73,28 +76,28 @@ export function DropoffScreen({ task }: { task: TaskDetail }) {
 
         if (response.status === 404 || response.status === 409) {
           setScanState("failed");
-          setScanError("QR cannot be verified");
+          setScanError({ status: response.status, code: body?.code ?? "INVALID_STATE" });
           return;
         }
 
         if (response.status === 401) {
           setScanState("failed");
-          setScanError("Session expired. Sign in again and scan the label.");
+          setScanError({ status: 401, code: "UNAUTHORIZED" });
           return;
         }
 
         if (response.status === 403) {
           setScanState("failed");
-          setScanError("This page is for volunteers.");
+          setScanError({ status: 403, code: "FORBIDDEN" });
           return;
         }
 
         setScanState("failed");
-        setScanError("Could not reach the server.");
+        setScanError({ status: response.status, code: "INTERNAL_ERROR" });
       } catch {
         if (run !== runRef.current) return;
         setScanState("failed");
-        setScanError("Could not reach the server.");
+        setScanError({ status: 0, code: "NETWORK_ERROR" });
       }
     },
     [task.donationId],
@@ -105,7 +108,7 @@ export function DropoffScreen({ task }: { task: TaskDetail }) {
       const token = tokenFromScannedText(text);
       if (token === null) {
         setScanState("failed");
-        setScanError("QR cannot be verified");
+        setScanError({ status: 400, code: "INVALID_TOKEN" });
         return;
       }
       void submitToken(token);
@@ -237,6 +240,7 @@ export function DropoffScreen({ task }: { task: TaskDetail }) {
       toggleCamera={toggleCamera}
       scanState={scanState}
       scanError={scanError}
+      scanSafetyKind={scanSafetyKind}
       cameraMessage={cameraMessage}
       onScanDecoded={handleCameraDecoded}
       onCameraError={onCameraError}
