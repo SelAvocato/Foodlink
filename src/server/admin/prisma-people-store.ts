@@ -1,5 +1,6 @@
 import type { Prisma } from "@/generated/prisma/client";
 import type { DonationStatus } from "@/contracts/enums";
+import { escapeLikePattern } from "@/lib/like-pattern";
 import { prisma } from "@/server/db";
 import type {
   AdminPeopleCountInput,
@@ -25,11 +26,13 @@ function whereFor(input: AdminPeopleCountInput | AdminPeopleListInput): PeopleWh
     clauses.push({ donor_type: input.type });
   }
   if (input.q !== "") {
+    // Prisma's contains does not escape LIKE wildcards, so \, % and _ are escaped here.
+    const contains = escapeLikePattern(input.q);
     clauses.push({
       OR: [
-        { full_name: { contains: input.q, mode: "insensitive" } },
-        { business_name: { contains: input.q, mode: "insensitive" } },
-        { email: { contains: input.q, mode: "insensitive" } },
+        { full_name: { contains, mode: "insensitive" } },
+        { business_name: { contains, mode: "insensitive" } },
+        { email: { contains, mode: "insensitive" } },
       ],
     });
   }
