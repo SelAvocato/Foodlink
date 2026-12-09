@@ -1,12 +1,13 @@
 import "server-only";
 
-import { createHash } from "node:crypto";
 import { verify } from "@node-rs/argon2";
 import { z } from "zod";
-import { getEnv } from "@/lib/env.server";
 import { safeErrorSummary } from "@/lib/safe-error";
 import { prisma } from "@/server/db";
 import { writeAuditLog } from "@/server/audit";
+import { clientIp, hashIp, rateLimitKey } from "@/server/auth/client-ip";
+import { prismaRateLimitStore } from "@/server/rate-limit/prisma-rate-limit-store";
+import { LOGIN_RATE_LIMIT, reserveAttempt } from "@/server/rate-limit/rate-limit";
 
 const loginSchema = z.object({
     email: z.string().trim().toLowerCase().email().max(254),
@@ -24,15 +25,8 @@ type LoginFailureCategory =
     | "suspended_account"
     | "invalid_password"
     | "account_locked"
+    | "rate_limited"
     | "database_error";
-
-function hashIp(ip: string | undefined) {
-    if (!ip) return "unknown";
-    return createHash("sha256")
-        .update(`${getEnv().AUTH_SECRET}:${ip}`)
-        .digest("hex")
-        .slice(0, 16);
-}
 
 async function logLoginFailure(
     category: LoginFailureCategory,
@@ -49,12 +43,6 @@ async function logLoginFailure(
             ip_hash: hashIp(ip),
         },
     });
-}
-
-function clientIp(headers?: Headers) {
-    return headers?.get("x-forwarded-for")?.split(",")[0]?.trim()
-        ?? headers?.get("x-real-ip")
-        ?? undefined;
 }
 
 function inactiveAccountMessage(status: "PENDING" | "REJECTED" | "SUSPENDED") {
@@ -102,6 +90,14 @@ export async function authenticateLogin(
     const { email, password } = parsed.data;
 
     try {
+        const reservation = await reserveAttempt(
+            { store: prismaRateLimitStore },
+            { ...LOGIN_RATE_LIMIT, keyHash: rateLimitKey(headers) },
+        );
+        if (!reservation.ok) {
+            throw new LoginError("rate_limited", `rate_limited:${reservation.retryAfterSeconds}`);
+        }
+
         const user = await prisma.users.findFirst({
             where: { email, deleted_at: null },
             select: {
@@ -189,6 +185,15 @@ export async function authenticateLogin(
                 },
             })
         ]);
+
+        try {
+            await reservation.release();
+        } catch (releaseError) {
+            console.error("Login rate limit release failed", {
+                ...safeErrorSummary(releaseError),
+                category: "rate_limit_release_error",
+            });
+        }
 
         return {
             id: user.id,
