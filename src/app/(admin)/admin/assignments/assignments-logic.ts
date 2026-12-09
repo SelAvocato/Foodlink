@@ -138,7 +138,7 @@ function clampPage(page: number, total: number, pageSize: number): number {
 }
 
 /** "Showing 1–10 of 24", the same wording as the p32 queue. */
-export function volunteerSummary(input: {
+export function pageSummary(input: {
   page: number;
   total: number;
   pageSize?: number;

@@ -10,7 +10,7 @@ import {
   parseDonationParam,
   parseVolunteersResponse,
   volunteerPageCount,
-  volunteerSummary,
+  pageSummary,
   type VolunteerView,
 } from "./assignments-logic";
 
@@ -90,26 +90,26 @@ describe("volunteerPageCount", () => {
   });
 });
 
-describe("volunteerSummary", () => {
+describe("pageSummary", () => {
   it("writes the first and last row of the page", () => {
-    expect(volunteerSummary({ page: 1, total: 24 })).toBe("Showing 1–10 of 24");
-    expect(volunteerSummary({ page: 2, total: 24 })).toBe("Showing 11–20 of 24");
+    expect(pageSummary({ page: 1, total: 24 })).toBe("Showing 1–10 of 24");
+    expect(pageSummary({ page: 2, total: 24 })).toBe("Showing 11–20 of 24");
   });
 
   it("stops the last page at the total", () => {
-    expect(volunteerSummary({ page: 3, total: 24 })).toBe("Showing 21–24 of 24");
+    expect(pageSummary({ page: 3, total: 24 })).toBe("Showing 21–24 of 24");
   });
 
   it("writes zeros when nothing matches", () => {
-    expect(volunteerSummary({ page: 1, total: 0 })).toBe("Showing 0–0 of 0");
+    expect(pageSummary({ page: 1, total: 0 })).toBe("Showing 0–0 of 0");
   });
 
   it("clamps a page past the end to the last page", () => {
-    expect(volunteerSummary({ page: 9, total: 24 })).toBe("Showing 21–24 of 24");
+    expect(pageSummary({ page: 9, total: 24 })).toBe("Showing 21–24 of 24");
   });
 
   it("uses the given page size", () => {
-    expect(volunteerSummary({ page: 2, total: 24, pageSize: 5 })).toBe("Showing 6–10 of 24");
+    expect(pageSummary({ page: 2, total: 24, pageSize: 5 })).toBe("Showing 6–10 of 24");
   });
 });
 

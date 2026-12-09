@@ -23,7 +23,7 @@ import {
   parseDetailResponse,
   parseVolunteersResponse,
   volunteerPageCount,
-  volunteerSummary,
+  pageSummary,
   type AcceptedListPage,
   type AssignmentsRoute,
   type DetailView,
@@ -352,7 +352,7 @@ export function AssignmentsView({ route }: { route: AssignmentsRoute }) {
   const volunteerPage = volunteers === null ? page : volunteers.page;
   const volunteerPageSize = volunteers === null ? VOLUNTEER_PAGE_SIZE : volunteers.pageSize;
   const volunteerPages = volunteerPageCount(volunteerTotal, volunteerPageSize);
-  const summary = volunteerSummary({
+  const summary = pageSummary({
     page: volunteerPage,
     total: volunteerTotal,
     pageSize: volunteerPageSize,
@@ -365,7 +365,7 @@ export function AssignmentsView({ route }: { route: AssignmentsRoute }) {
   const acceptedPageShown = accepted === null ? listPage : accepted.page;
   const acceptedPageSize = accepted === null ? ACCEPTED_PAGE_SIZE : accepted.pageSize;
   const acceptedPageCount = volunteerPageCount(acceptedTotal, acceptedPageSize);
-  const acceptedSummary = volunteerSummary({
+  const acceptedSummary = pageSummary({
     page: acceptedPageShown,
     total: acceptedTotal,
     pageSize: acceptedPageSize,
