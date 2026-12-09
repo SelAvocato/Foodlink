@@ -54,6 +54,7 @@ export const prismaReviewQueueStore: ReviewQueueStore = {
                   consume_by_at: true,
                   storage_condition: true,
                   storage_temperature_c: true,
+                  storage_other_text: true,
                   packaging_intact: true,
                   allergens_confirmed: true,
                   not_customer_plate_leftovers: true,
@@ -104,6 +105,7 @@ export const prismaReviewQueueStore: ReviewQueueStore = {
               preparedAt: checklist.prepared_at,
               consumeByAt: checklist.consume_by_at,
               storageCondition: checklist.storage_condition,
+              storageOtherText: checklist.storage_other_text,
               // numeric(5,2) arrives as a Decimal; the contract speaks plain numbers.
               storageTemperatureC:
                 checklist.storage_temperature_c === null

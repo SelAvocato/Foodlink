@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DonationStatus } from "@/contracts/enums";
+import type { DonorDonationPhotos } from "@/contracts/donor-donation-detail";
 import {
   buildJourney,
   foodSafetyLines,
@@ -15,6 +16,13 @@ import {
 // Every date check passes its own zone, so no test depends on the machine's.
 const UTC = "UTC";
 const MANILA = "Asia/Manila";
+
+const NO_PHOTOS: DonorDonationPhotos = { pickup: null, handover: null, distribution: [] };
+
+/** The journey without photos; the photo tests call buildJourney directly. */
+function journey(report: TrackingReport, timeZone?: string) {
+  return buildJourney(report, NO_PHOTOS, timeZone);
+}
 
 type TimelineEntry = {
   type: string | null;
@@ -93,13 +101,49 @@ function makeReport(
 }
 
 describe("parseTrackingResponse", () => {
-  it("accepts the route's { report } body and keeps unknown keys loose", () => {
+  it("accepts the route's { report, photos } body and keeps unknown keys loose", () => {
     const parsed = parseTrackingResponse({
       report: makeReport({ status: DonationStatus.POSTED }),
       ignored: true,
     });
-    expect(parsed?.donation.status).toBe(DonationStatus.POSTED);
-    expect(parsed?.donation.food_name).toBe("Test bread");
+    expect(parsed?.report.donation.status).toBe(DonationStatus.POSTED);
+    expect(parsed?.report.donation.food_name).toBe("Test bread");
+    expect(parsed?.photos).toEqual(NO_PHOTOS);
+  });
+
+  it("treats a missing photos field as no photos", () => {
+    const parsed = parseTrackingResponse({ report: makeReport() });
+
+    expect(parsed).not.toBeNull();
+    expect(parsed?.photos).toEqual({ pickup: null, handover: null, distribution: [] });
+  });
+
+  it("parses the signed photos next to the report", () => {
+    const parsed = parseTrackingResponse({
+      report: makeReport(),
+      photos: {
+        pickup: "https://signed.example/photo-1?token=fake",
+        handover: null,
+        distribution: ["https://signed.example/photo-2?token=fake"],
+      },
+    });
+
+    expect(parsed?.photos).toEqual({
+      pickup: "https://signed.example/photo-1?token=fake",
+      handover: null,
+      distribution: ["https://signed.example/photo-2?token=fake"],
+    });
+  });
+
+  it("returns null when the photos have the wrong shape", () => {
+    for (const photos of [
+      "not an object",
+      { pickup: 5, handover: null, distribution: [] },
+      { pickup: null, handover: null, distribution: "none" },
+      { pickup: null, handover: null, distribution: [], key: "handover/x.jpg" },
+    ]) {
+      expect(parseTrackingResponse({ report: makeReport(), photos })).toBeNull();
+    }
   });
 
   it("accepts a report whose nullable blocks are all null", () => {
@@ -115,12 +159,21 @@ describe("parseTrackingResponse", () => {
       }),
     });
     expect(parsed).not.toBeNull();
-    expect(parsed?.timeline).toBeNull();
+    expect(parsed?.report.timeline).toBeNull();
+  });
+
+  it("accepts a checklist that does not carry storage_other_text yet", () => {
+    const parsed = parseTrackingResponse({
+      report: makeReport({ checklist: checklist({ storage_condition: "OTHER" }) }),
+    });
+    expect(parsed).not.toBeNull();
+    expect(parsed?.report.safety_checklist?.storage_other_text).toBeUndefined();
   });
 
   it("accepts an unknown status instead of guessing", () => {
     expect(
-      parseTrackingResponse({ report: makeReport({ status: "SOMETHING_NEW" }) })?.donation.status,
+      parseTrackingResponse({ report: makeReport({ status: "SOMETHING_NEW" }) })?.report.donation
+        .status,
     ).toBe("SOMETHING_NEW");
   });
 
@@ -156,7 +209,7 @@ describe("shortCode", () => {
 
 describe("buildJourney", () => {
   it("always lists the six steps in order, pending when nothing happened", () => {
-    const steps = buildJourney(makeReport({ status: DonationStatus.DRAFT }), UTC);
+    const steps = journey(makeReport({ status: DonationStatus.DRAFT }), UTC);
     expect(steps.map((step) => step.title)).toEqual([
       "Posted",
       "Accepted",
@@ -177,7 +230,7 @@ describe("buildJourney", () => {
   });
 
   it("builds every done step with its detail in the given time zone", () => {
-    const steps = buildJourney(
+    const steps = journey(
       makeReport({
         status: DonationStatus.CLOSED,
         checklist: checklist(),
@@ -206,7 +259,7 @@ describe("buildJourney", () => {
   });
 
   it("reads the times in the requested time zone", () => {
-    const steps = buildJourney(
+    const steps = journey(
       makeReport({ timeline: [entry("POSTED", "2026-11-04T01:00:00.000Z")] }),
       MANILA,
     );
@@ -214,7 +267,7 @@ describe("buildJourney", () => {
   });
 
   it("uses the earliest matching transition, whatever the array order", () => {
-    const steps = buildJourney(
+    const steps = journey(
       makeReport({
         timeline: [
           entry("POSTED", "2026-11-04T03:00:00.000Z"),
@@ -227,7 +280,7 @@ describe("buildJourney", () => {
   });
 
   it("ignores REASSIGNED entries", () => {
-    const onlyReassigned = buildJourney(
+    const onlyReassigned = journey(
       makeReport({
         timeline: [entry("ASSIGNED", "2026-11-04T00:30:00.000Z", "REASSIGNED")],
       }),
@@ -239,7 +292,7 @@ describe("buildJourney", () => {
       done: false,
     });
 
-    const both = buildJourney(
+    const both = journey(
       makeReport({
         timeline: [
           entry("ASSIGNED", "2026-11-04T00:30:00.000Z", "REASSIGNED"),
@@ -252,13 +305,13 @@ describe("buildJourney", () => {
   });
 
   it("only claims the checklist when completed_at is set", () => {
-    const withoutChecklist = buildJourney(
+    const withoutChecklist = journey(
       makeReport({ timeline: [entry("POSTED", "2026-11-04T01:00:00.000Z")] }),
       UTC,
     );
     expect(withoutChecklist[0].detail).toBe("4 Nov 2026, 1:00 AM");
 
-    const incomplete = buildJourney(
+    const incomplete = journey(
       makeReport({
         checklist: checklist({ completed_at: null }),
         timeline: [entry("POSTED", "2026-11-04T01:00:00.000Z")],
@@ -269,7 +322,7 @@ describe("buildJourney", () => {
   });
 
   it("writes just the time when no volunteer is on the report", () => {
-    const steps = buildJourney(
+    const steps = journey(
       makeReport({
         volunteer: null,
         timeline: [entry("ASSIGNED", "2026-11-04T03:00:00.000Z")],
@@ -280,7 +333,7 @@ describe("buildJourney", () => {
   });
 
   it("summarises Distributed with entry and portion counts", () => {
-    const many = buildJourney(
+    const many = journey(
       makeReport({
         entries: [{}, {}],
         portionsDistributed: 20,
@@ -294,7 +347,7 @@ describe("buildJourney", () => {
       done: true,
     });
 
-    const single = buildJourney(
+    const single = journey(
       makeReport({ entries: [{}], portionsDistributed: 1, portionsDonated: 1 }),
       UTC,
     );
@@ -309,7 +362,7 @@ describe("buildJourney", () => {
       [DonationStatus.CANCELLED, "Cancelled"],
     ];
     for (const [status, label] of labels) {
-      const steps = buildJourney(
+      const steps = journey(
         makeReport({
           status,
           timeline: [entry(DonationStatus.POSTED, "2026-11-04T00:40:00.000Z")],
@@ -331,7 +384,7 @@ describe("buildJourney", () => {
   });
 
   it("after an exit keeps only the steps that happened", () => {
-    const steps = buildJourney(
+    const steps = journey(
       makeReport({
         status: DonationStatus.CANCELLED,
         timeline: [
@@ -347,7 +400,7 @@ describe("buildJourney", () => {
   });
 
   it("leaves the reason out when the exit has none", () => {
-    const steps = buildJourney(
+    const steps = journey(
       makeReport({
         status: DonationStatus.CANCELLED,
         exit: { reason: null, occurred_at: "2026-11-04T06:00:00.000Z" },
@@ -363,7 +416,7 @@ describe("buildJourney", () => {
   });
 
   it("describes an EXPIRED donation without an exit row", () => {
-    const withClosedAt = buildJourney(
+    const withClosedAt = journey(
       makeReport({
         status: DonationStatus.EXPIRED,
         closedAt: "2026-11-04T07:30:00.000Z",
@@ -377,7 +430,7 @@ describe("buildJourney", () => {
       done: true,
     });
 
-    const withoutClosedAt = buildJourney(
+    const withoutClosedAt = journey(
       makeReport({ status: DonationStatus.EXPIRED, closedAt: null }),
       UTC,
     );
@@ -389,7 +442,7 @@ describe("buildJourney", () => {
   });
 
   it("uses the exit row, not the EXPIRED fallback, and appends only one step", () => {
-    const steps = buildJourney(
+    const steps = journey(
       makeReport({
         status: DonationStatus.EXPIRED,
         closedAt: "2026-11-04T07:30:00.000Z",
@@ -410,7 +463,7 @@ describe("buildJourney", () => {
   });
 
   it("shows an unknown status unchanged in the appended step", () => {
-    const steps = buildJourney(
+    const steps = journey(
       makeReport({
         status: "SOMETHING_NEW",
         exit: { reason: "Admin note", occurred_at: "2026-11-04T06:00:00.000Z" },
@@ -419,6 +472,95 @@ describe("buildJourney", () => {
     );
     expect(steps).toHaveLength(1);
     expect(steps[0].title).toBe("SOMETHING_NEW");
+  });
+
+  it("shows photos on the done Picked up, Delivered and Distributed steps only", () => {
+    const photos: DonorDonationPhotos = {
+      pickup: "https://signed.example/pickup",
+      handover: "https://signed.example/handover",
+      distribution: ["https://signed.example/distribution-1", "https://signed.example/distribution-2"],
+    };
+    const steps = buildJourney(
+      makeReport({
+        timeline: [
+          entry("PICKED_UP", "2026-11-04T04:00:00.000Z"),
+          entry("DELIVERED", "2026-11-04T05:00:00.000Z"),
+        ],
+        entries: [{}, {}],
+        portionsDistributed: 24,
+      }),
+      photos,
+      UTC,
+    );
+
+    expect(steps[3].images).toEqual([{ src: photos.pickup, label: "Pickup photo" }]);
+    expect(steps[4].images).toEqual([{ src: photos.handover, label: "Handover photo" }]);
+    expect(steps[5].images).toEqual([
+      { src: photos.distribution[0], label: "Distribution photo 1" },
+      { src: photos.distribution[1], label: "Distribution photo 2" },
+    ]);
+    // The steps before pickup have no photos and keep no images key.
+    for (const step of [steps[0], steps[1], steps[2]]) {
+      expect(step).not.toHaveProperty("images");
+    }
+  });
+
+  it("does not show a photo on a pending step", () => {
+    const photos: DonorDonationPhotos = {
+      pickup: "https://signed.example/pickup",
+      handover: "https://signed.example/handover",
+      distribution: ["https://signed.example/distribution-1"],
+    };
+    const steps = buildJourney(
+      makeReport({
+        timeline: [entry("PICKED_UP", "2026-11-04T04:00:00.000Z")],
+        entries: [{}],
+      }),
+      photos,
+      UTC,
+    );
+
+    // Picked up is done, Delivered is still pending, Distributed is done.
+    expect(steps[3].images).toEqual([{ src: photos.pickup, label: "Pickup photo" }]);
+    expect(steps[4]).not.toHaveProperty("images");
+    expect(steps[5].images).toEqual([{ src: photos.distribution[0], label: "Distribution photo 1" }]);
+  });
+
+  it("attaches only the photos that exist, leaving the other done steps unchanged", () => {
+    const steps = buildJourney(
+      makeReport({
+        timeline: [
+          entry("PICKED_UP", "2026-11-04T04:00:00.000Z"),
+          entry("DELIVERED", "2026-11-04T05:00:00.000Z"),
+        ],
+        entries: [{}],
+      }),
+      { pickup: null, handover: "https://signed.example/handover", distribution: [] },
+      UTC,
+    );
+
+    expect(steps[3]).not.toHaveProperty("images");
+    expect(steps[4].images).toEqual([
+      { src: "https://signed.example/handover", label: "Handover photo" },
+    ]);
+    expect(steps[5]).not.toHaveProperty("images");
+  });
+
+  it("leaves every step unchanged when there are no photos", () => {
+    const report = makeReport({
+      timeline: [
+        entry("POSTED", "2026-11-04T01:00:00.000Z"),
+        entry("PICKED_UP", "2026-11-04T04:00:00.000Z"),
+        entry("DELIVERED", "2026-11-04T05:00:00.000Z"),
+      ],
+      entries: [{}],
+      portionsDistributed: 24,
+    });
+
+    expect(buildJourney(report, NO_PHOTOS, UTC)).toEqual(journey(report, UTC));
+    for (const step of buildJourney(report, NO_PHOTOS, UTC)) {
+      expect(step).not.toHaveProperty("images");
+    }
   });
 });
 
@@ -585,6 +727,30 @@ describe("foodSafetyLines", () => {
       UTC,
     );
     expect(lines).toContain("Storage: VACUUM_SEALED · 20°C");
+  });
+
+  it("adds the typed description to Other", () => {
+    const lines = foodSafetyLines(
+      makeReport({
+        checklist: checklist({
+          storage_condition: "OTHER",
+          storage_other_text: "Insulated box with ice packs",
+          storage_temperature_c: null,
+        }),
+      }),
+      UTC,
+    );
+    expect(lines).toContain("Storage: Other: Insulated box with ice packs");
+  });
+
+  it("shows plain Other when the report has no storage_other_text", () => {
+    const lines = foodSafetyLines(
+      makeReport({
+        checklist: checklist({ storage_condition: "OTHER", storage_temperature_c: null }),
+      }),
+      UTC,
+    );
+    expect(lines).toContain("Storage: Other");
   });
 
   it("leaves the temperature off when it is null", () => {

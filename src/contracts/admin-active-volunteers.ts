@@ -2,16 +2,28 @@ import { z } from "zod";
 
 /**
  * The active-volunteer list query string (the route parses searchParams, so every
- * value arrives as text). limit defaults to 100; searching is done in the browser,
- * so the query has no search parameter.
+ * value arrives as text). The search and the paging are done in the database. A
+ * blank name search is no search, so `q` becomes undefined after the trim.
  */
 export const adminActiveVolunteersQuerySchema = z.strictObject({
-  limit: z.coerce
+  q: z
+    .string()
+    .trim()
+    .max(100, "Use at most 100 characters")
+    .optional()
+    .transform((value) => (value === "" ? undefined : value)),
+  page: z.coerce
     .number()
-    .int("The limit must be a whole number")
+    .int("The page must be a whole number")
+    .min(1, "Use page 1 or higher")
+    .max(10000, "Use page 10000 or lower")
+    .default(1),
+  pageSize: z.coerce
+    .number()
+    .int("The page size must be a whole number")
     .min(1, "Use at least 1")
-    .max(100, "Use at most 100")
-    .default(100),
+    .max(50, "Use at most 50")
+    .default(10),
 });
 export type AdminActiveVolunteersQuery = z.infer<typeof adminActiveVolunteersQuerySchema>;
 
@@ -23,4 +35,15 @@ export type AdminActiveVolunteerItem = {
   volunteerId: string;
   fullName: string;
   availability: string | null;
+};
+
+/**
+ * One page of the active-volunteer list. `page` is the page actually returned,
+ * which can be lower than the requested one when the request ran past the end.
+ */
+export type AdminActiveVolunteersResponse = {
+  volunteers: AdminActiveVolunteerItem[];
+  total: number;
+  page: number;
+  pageSize: number;
 };

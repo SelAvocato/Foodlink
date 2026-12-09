@@ -1,7 +1,19 @@
 import {
   donorDonationReportSchema,
+  type DonorDonationPhotos,
   type DonorDonationReport,
 } from "@/contracts/donor-donation-detail";
+import { DEFAULT_SIGNED_URL_SECONDS, type Storage } from "@/lib/storage";
+import { safeErrorSummary } from "@/lib/safe-error";
+
+/** The storage keys of a donation's photos; they never leave this service. */
+export type DonationPhotoKeys = {
+  pickup: string | null;
+  handover: string | null;
+  distribution: string[];
+};
+
+export type DonorDonationDetailStorage = Pick<Storage, "getSignedUrl">;
 
 export interface DonorDonationDetailStore {
   /**
@@ -10,10 +22,15 @@ export interface DonorDonationDetailStore {
    * (the ownership check is in the same statement as the call).
    */
   findReport(donationId: string, donorId: string): Promise<unknown>;
+  /**
+   * The active PICKUP_PHOTO and HANDOVER_PROOF keys plus every distribution photo
+   * key of the donation. Called only after findReport's ownership check passed.
+   */
+  findPhotoKeys(donationId: string): Promise<DonationPhotoKeys>;
 }
 
 export type DonorDonationDetailResult =
-  | { ok: true; report: DonorDonationReport }
+  | { ok: true; report: DonorDonationReport; photos: DonorDonationPhotos }
   | { ok: false; error: "NOT_FOUND" };
 
 /**
@@ -43,15 +60,88 @@ function withoutPrivateFields(report: DonorDonationReport): DonorDonationReport 
 }
 
 /**
+ * Longest wait for one signed URL. The tracking screen aborts the whole report at
+ * 10 s, so a stalled signing call must give up well before that.
+ */
+export const PHOTO_SIGN_TIMEOUT_MS = 3_000;
+
+class PhotoSignTimeoutError extends Error {
+  constructor() {
+    super("Photo signing timed out");
+    this.name = "PhotoSignTimeoutError";
+  }
+}
+
+/** getSignedUrl takes no AbortSignal, so the stalled call is only left behind. */
+function withSignDeadline<T>(work: Promise<T>, ms: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const deadline = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new PhotoSignTimeoutError()), ms);
+  });
+  return Promise.race([work, deadline]).finally(() => clearTimeout(timer));
+}
+
+/**
+ * One failed or stalled signature must not stop the page: that photo is left out
+ * and the log carries the donation id and a safe summary only, never the key or
+ * the URL.
+ */
+async function signOrNull(
+  deps: { storage: DonorDonationDetailStorage },
+  donationId: string,
+  key: string | null,
+  photo: "pickup" | "handover" | "distribution",
+): Promise<string | null> {
+  if (key === null) return null;
+  try {
+    return await withSignDeadline(
+      deps.storage.getSignedUrl(key, DEFAULT_SIGNED_URL_SECONDS),
+      PHOTO_SIGN_TIMEOUT_MS,
+    );
+  } catch (error) {
+    console.error("Donor donation photo URL failed", {
+      donationId,
+      photo,
+      ...(error instanceof PhotoSignTimeoutError
+        ? { reason: "timeout" }
+        : safeErrorSummary(error)),
+    });
+    return null;
+  }
+}
+
+/** Signed URLs only: a failed URL is dropped, so no key ever reaches the response. */
+async function signedPhotos(
+  deps: { storage: DonorDonationDetailStorage },
+  donationId: string,
+  keys: DonationPhotoKeys,
+): Promise<DonorDonationPhotos> {
+  const [pickup, handover, distribution] = await Promise.all([
+    signOrNull(deps, donationId, keys.pickup, "pickup"),
+    signOrNull(deps, donationId, keys.handover, "handover"),
+    Promise.all(
+      keys.distribution.map((key) => signOrNull(deps, donationId, key, "distribution")),
+    ),
+  ]);
+
+  return {
+    pickup,
+    handover,
+    // A failed key is gone from the list, so the screen numbers the rest 1..n.
+    distribution: distribution.filter((url): url is string => url !== null),
+  };
+}
+
+/**
  * The donor's own donation detail. The ownership check lives in the store's SQL
  * (donor_id and deleted_at), so a missing, soft-deleted or foreign donation is the
  * same NOT_FOUND. The function does the privacy work for the DONOR viewer; this
  * service checks the minimum shape, removes the two unfiltered timeline fields,
  * deletes the Admin-only assignments and incidents keys, and passes everything else
- * through unchanged.
+ * through unchanged. The photos are read and signed only after that check passed.
  */
 export async function getDonorDonationDetail(
-  deps: { store: DonorDonationDetailStore },
+  deps: { store: DonorDonationDetailStore; storage: DonorDonationDetailStorage },
   input: { donationId: string; donorId: string },
 ): Promise<DonorDonationDetailResult> {
   const report = await deps.store.findReport(input.donationId, input.donorId);
@@ -63,5 +153,12 @@ export async function getDonorDonationDetail(
     throw new Error("The donation report has an unexpected shape.");
   }
 
-  return { ok: true, report: withoutPrivateFields(parsed.data) };
+  const keys = await deps.store.findPhotoKeys(input.donationId);
+  const photos = await signedPhotos(deps, input.donationId, keys);
+
+  return {
+    ok: true,
+    report: withoutPrivateFields(parsed.data),
+    photos,
+  };
 }

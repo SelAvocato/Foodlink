@@ -2,6 +2,7 @@ import { z } from "zod";
 import { PickupDecision, ScreeningVerdict, StorageCondition } from "@/contracts/enums";
 import { VOLUNTEER_DONATION_STATUSES } from "@/contracts/volunteer-donation-list";
 import type { VolunteerChecklistResponse } from "@/contracts/volunteer-checklist";
+import { describeStorageCondition } from "@/lib/storage-condition";
 
 /** The pickup photo upload is slower than a read; the task allows 30 s for it only. */
 export const UPLOAD_TIMEOUT_MS = 30_000;
@@ -63,6 +64,7 @@ const checklistSchema = z.object({
   preparedAt: z.string().nullable(),
   consumeByAt: z.string().nullable(),
   storageCondition: z.enum(StorageCondition).nullable(),
+  storageOtherText: z.string().nullable(),
   storageTemperatureC: z.number().nullable(),
   packagingIntact: z.boolean().nullable(),
   allergensConfirmed: z.boolean().nullable(),
@@ -83,14 +85,6 @@ export type ChecklistState =
 
 export const CHECKLIST_LOADING = "Donor checklist: loading...";
 export const CHECKLIST_ERROR = "Donor checklist could not be loaded.";
-
-/** Same labels the donor's own detail screen uses, so one food reads the same everywhere. */
-export const STORAGE_LABELS: Record<StorageCondition, string> = {
-  [StorageCondition.ROOM_TEMPERATURE]: "Room temperature",
-  [StorageCondition.HOT_HELD]: "Hot-held",
-  [StorageCondition.REFRIGERATED]: "Refrigerated",
-  [StorageCondition.FROZEN]: "Frozen",
-};
 
 const SHORT_MONTHS = [
   "Jan",
@@ -130,11 +124,17 @@ function sameLocalDay(left: Date, right: Date): boolean {
   );
 }
 
-function storagePart(condition: StorageCondition | null, temperature: number | null): string | null {
+function storagePart(
+  condition: StorageCondition | null,
+  otherText: string | null,
+  temperature: number | null,
+): string | null {
   if (condition === null && temperature === null) return null;
-  if (temperature === null) return condition === null ? null : STORAGE_LABELS[condition];
+  if (temperature === null) {
+    return condition === null ? null : describeStorageCondition(condition, otherText);
+  }
   if (condition === null) return "Stored at " + temperature + "°C";
-  return STORAGE_LABELS[condition] + " at " + temperature + "°C";
+  return describeStorageCondition(condition, otherText) + " at " + temperature + "°C";
 }
 
 function allergenPart(checklist: VolunteerChecklistResponse): string | null {
@@ -173,7 +173,11 @@ export function donorChecklistLine(state: ChecklistState, now: Date): string {
     );
   }
 
-  const storage = storagePart(checklist.storageCondition, checklist.storageTemperatureC);
+  const storage = storagePart(
+    checklist.storageCondition,
+    checklist.storageOtherText,
+    checklist.storageTemperatureC,
+  );
   if (storage !== null) parts.push(storage);
 
   const allergens = allergenPart(checklist);

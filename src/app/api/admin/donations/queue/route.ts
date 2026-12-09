@@ -26,15 +26,21 @@ export async function GET(request: Request) {
       );
     }
 
-    const donations = await listAdminDonationQueue(
+    const result = await listAdminDonationQueue(
       { store: prismaDonationQueueStore },
-      { limit: parsed.data.limit, foodCategoryId: parsed.data.foodCategoryId },
+      {
+        q: parsed.data.q,
+        foodCategoryId: parsed.data.foodCategoryId,
+        order: parsed.data.order,
+        page: parsed.data.page,
+        pageSize: parsed.data.pageSize,
+      },
     );
 
-    return NextResponse.json(
-      { donations },
-      { status: 200, headers: { "Cache-Control": "no-store" } },
-    );
+    return NextResponse.json(result, {
+      status: 200,
+      headers: { "Cache-Control": "no-store" },
+    });
   } catch (error) {
     if (error instanceof AuthorizationError) {
       return authErrorResponse(error);

@@ -36,6 +36,7 @@ function checklist(overrides: Partial<VolunteerChecklistResponse> = {}): Volunte
     preparedAt: null,
     consumeByAt: null,
     storageCondition: null,
+    storageOtherText: null,
     storageTemperatureC: null,
     packagingIntact: null,
     allergensConfirmed: null,
@@ -93,6 +94,7 @@ describe("donorChecklistLine", () => {
         preparedAt: null,
         consumeByAt: null,
         storageCondition: null,
+        storageOtherText: null,
         storageTemperatureC: null,
         packagingIntact: null,
         allergensConfirmed: null,
@@ -118,6 +120,28 @@ describe("donorChecklistLine", () => {
     expect(donorChecklistLine(ready({ storageCondition: StorageCondition.FROZEN }), NOW)).toBe(
       "Donor checklist: Frozen",
     );
+  });
+
+  it("shows Other with its typed description and plain Other without one", () => {
+    expect(
+      donorChecklistLine(
+        ready({
+          storageCondition: StorageCondition.OTHER,
+          storageOtherText: "Insulated box",
+          storageTemperatureC: 4,
+        }),
+        NOW,
+      ),
+    ).toBe("Donor checklist: Other: Insulated box at 4°C");
+    expect(
+      donorChecklistLine(ready({ storageCondition: StorageCondition.OTHER }), NOW),
+    ).toBe("Donor checklist: Other");
+    expect(
+      donorChecklistLine(
+        ready({ storageCondition: StorageCondition.OTHER, storageOtherText: "   " }),
+        NOW,
+      ),
+    ).toBe("Donor checklist: Other");
   });
 
   it("reports loading and a failed read", () => {
@@ -379,6 +403,7 @@ describe("response parsing", () => {
         preparedAt: null,
         consumeByAt: null,
         storageCondition: "HOT_HELD",
+        storageOtherText: null,
         storageTemperatureC: 63,
         packagingIntact: true,
         allergensConfirmed: true,
@@ -389,6 +414,7 @@ describe("response parsing", () => {
       preparedAt: null,
       consumeByAt: null,
       storageCondition: "HOT_HELD",
+      storageOtherText: null,
       storageTemperatureC: 63,
       packagingIntact: true,
       allergensConfirmed: true,

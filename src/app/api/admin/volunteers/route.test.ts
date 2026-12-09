@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { AuthenticatedActor } from "@/contracts/authz";
-import type { ActiveVolunteerRow } from "@/server/admin/active-volunteers";
+import type { ActiveVolunteerRow, ActiveVolunteersPage } from "@/server/admin/active-volunteers";
 import { prismaActiveVolunteersStore } from "@/server/admin/prisma-active-volunteers-store";
 import { AuthorizationError, requireRole } from "@/server/auth/require-role";
 import { GET } from "./route";
@@ -41,6 +41,10 @@ function row(overrides: Partial<ActiveVolunteerRow> = {}): ActiveVolunteerRow {
   };
 }
 
+function page(rows: ActiveVolunteerRow[] = [], total = rows.length): ActiveVolunteersPage {
+  return { rows, total };
+}
+
 function get(query = ""): Promise<Response> {
   return GET(new Request(`http://localhost/api/admin/volunteers${query}`));
 }
@@ -52,7 +56,7 @@ function findActiveVolunteers() {
 beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(requireRole).mockResolvedValue(adminActor);
-  findActiveVolunteers().mockResolvedValue([]);
+  findActiveVolunteers().mockResolvedValue(page());
 });
 
 describe("GET /api/admin/volunteers", () => {
@@ -61,8 +65,8 @@ describe("GET /api/admin/volunteers", () => {
       new AuthorizationError("UNAUTHENTICATED", "Sign in to access this resource."),
     );
 
-    // limit=0 would be a 400 if the query were read first.
-    const res = await get("?limit=0");
+    // page=0 would be a 400 if the query were read first.
+    const res = await get("?page=0");
 
     expect(res.status).toBe(401);
     expect(await res.json()).toEqual({
@@ -103,25 +107,31 @@ describe("GET /api/admin/volunteers", () => {
     expect(findActiveVolunteers()).not.toHaveBeenCalled();
   });
 
-  it.each(["limit=0", "limit=101", "limit=1.5", "limit=abc", "search=Ana"])(
-    "answers 400 INVALID_REQUEST with details for ?%s",
-    async (query) => {
-      const res = await get(`?${query}`);
+  it.each([
+    "pageSize=51",
+    "pageSize=0",
+    "pageSize=abc",
+    "page=0",
+    "page=10001",
+    "limit=10",
+    "search=Ana",
+  ])("answers 400 INVALID_REQUEST with details for ?%s", async (query) => {
+    const res = await get(`?${query}`);
 
-      expect(res.status).toBe(400);
-      const body = await res.json();
-      expect(body.error).toBe("INVALID_REQUEST");
-      expect(body.details).toBeDefined();
-      expect(findActiveVolunteers()).not.toHaveBeenCalled();
-    },
-  );
+    expect(res.status).toBe(400);
+    const body = await res.json();
+    expect(body.error).toBe("INVALID_REQUEST");
+    expect(body.details).toBeDefined();
+    expect(findActiveVolunteers()).not.toHaveBeenCalled();
+  });
 
-  it("returns the wrapped volunteer list on success with the default limit", async () => {
-    const rows = [
-      row({ id: "volunteer-a", fullName: "Ana Reyes" }),
-      row({ id: "volunteer-b", fullName: "Carlo Dela Cruz", availability: null }),
-    ];
-    findActiveVolunteers().mockResolvedValue(rows);
+  it("returns the page with the defaults page 1, page size 10 and no search", async () => {
+    findActiveVolunteers().mockResolvedValue(
+      page([
+        row({ id: "volunteer-a", fullName: "Ana Reyes" }),
+        row({ id: "volunteer-b", fullName: "Carlo Dela Cruz", availability: null }),
+      ]),
+    );
 
     const res = await get();
 
@@ -131,19 +141,74 @@ describe("GET /api/admin/volunteers", () => {
         { volunteerId: "volunteer-a", fullName: "Ana Reyes", availability: "Weekends" },
         { volunteerId: "volunteer-b", fullName: "Carlo Dela Cruz", availability: null },
       ],
+      total: 2,
+      page: 1,
+      pageSize: 10,
     });
     expect(findActiveVolunteers()).toHaveBeenCalledTimes(1);
-    expect(findActiveVolunteers()).toHaveBeenCalledWith(100);
+    expect(findActiveVolunteers()).toHaveBeenCalledWith({
+      nameQuery: undefined,
+      skip: 0,
+      take: 10,
+    });
   });
 
-  it("passes the parsed limit to the store", async () => {
-    const res = await get("?limit=10");
+  it("passes the name search and the page window to the store", async () => {
+    findActiveVolunteers().mockResolvedValue(page([], 7));
+
+    const res = await get("?q=Ana&page=2&pageSize=5");
+    const body = await res.json();
 
     expect(res.status).toBe(200);
-    expect(findActiveVolunteers()).toHaveBeenCalledWith(10);
+    expect(findActiveVolunteers()).toHaveBeenCalledTimes(1);
+    expect(findActiveVolunteers()).toHaveBeenCalledWith({
+      nameQuery: "Ana",
+      skip: 5,
+      take: 5,
+    });
+    expect(body).toEqual({ volunteers: [], total: 7, page: 2, pageSize: 5 });
   });
 
-  it("returns only the three fields, so a leaky store row cannot expose anything else", async () => {
+  it("treats a blank search as no search", async () => {
+    await get("?q=%20%20");
+
+    expect(findActiveVolunteers()).toHaveBeenCalledWith({
+      nameQuery: undefined,
+      skip: 0,
+      take: 10,
+    });
+  });
+
+  it("serves the last page when the requested page is past the end", async () => {
+    findActiveVolunteers()
+      .mockResolvedValueOnce(page([], 12))
+      .mockResolvedValueOnce(page([row({ id: "last-a" }), row({ id: "last-b" })], 12));
+
+    const res = await get("?page=5");
+    const body = await res.json();
+
+    expect(res.status).toBe(200);
+    expect(findActiveVolunteers()).toHaveBeenCalledTimes(2);
+    expect(findActiveVolunteers()).toHaveBeenNthCalledWith(1, {
+      nameQuery: undefined,
+      skip: 40,
+      take: 10,
+    });
+    expect(findActiveVolunteers()).toHaveBeenNthCalledWith(2, {
+      nameQuery: undefined,
+      skip: 10,
+      take: 10,
+    });
+    expect(body.page).toBe(2);
+    expect(body.pageSize).toBe(10);
+    expect(body.total).toBe(12);
+    expect(body.volunteers.map((item: { volunteerId: string }) => item.volunteerId)).toEqual([
+      "last-a",
+      "last-b",
+    ]);
+  });
+
+  it("returns only the three row fields, so a leaky store row cannot expose anything else", async () => {
     const leaky = Object.assign(row({ id: "leaky-1" }), {
       email: "volunteer@example.com",
       contactNumber: "+639170000000",
@@ -151,12 +216,13 @@ describe("GET /api/admin/volunteers", () => {
       passwordHash: "secret-hash",
       documents: [{ storageKey: "proofs/secret-key.jpg" }],
     });
-    findActiveVolunteers().mockResolvedValue([leaky]);
+    findActiveVolunteers().mockResolvedValue(page([leaky]));
 
     const res = await get();
     const body = await res.json();
 
     expect(res.status).toBe(200);
+    expect(Object.keys(body).sort()).toEqual(["page", "pageSize", "total", "volunteers"]);
     expect(Object.keys(body.volunteers[0]).sort()).toEqual([
       "availability",
       "fullName",
@@ -169,7 +235,6 @@ describe("GET /api/admin/volunteers", () => {
       "Mabini",
       "secret-hash",
       "secret-key",
-      "email",
       "contactNumber",
       "password",
       "documents",
@@ -178,11 +243,16 @@ describe("GET /api/admin/volunteers", () => {
     }
   });
 
-  it("returns 200 with an empty array when no volunteer matches", async () => {
+  it("returns 200 with an empty page when no volunteer matches", async () => {
     const res = await get();
 
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ volunteers: [] });
+    expect(await res.json()).toEqual({
+      volunteers: [],
+      total: 0,
+      page: 1,
+      pageSize: 10,
+    });
   });
 
   it("answers 500 with a generic message and logs only a safe summary", async () => {

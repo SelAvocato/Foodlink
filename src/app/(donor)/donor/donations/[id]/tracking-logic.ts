@@ -1,6 +1,11 @@
 import { z } from "zod";
-import { DonationStatus, StorageCondition } from "@/contracts/enums";
-import type { TimelineStep } from "@/components/shared/timeline";
+import { DonationStatus } from "@/contracts/enums";
+import {
+  donorDonationPhotosSchema,
+  type DonorDonationPhotos,
+} from "@/contracts/donor-donation-detail";
+import { describeStorageCondition } from "@/lib/storage-condition";
+import type { TimelineImage, TimelineStep } from "@/components/shared/timeline";
 import type { Tone } from "@/components/shared/tones";
 import { formatDateTime } from "@/app/(donor)/donor/donate/review-logic";
 import { statusLabel } from "@/app/(donor)/donor/donations/donations-logic";
@@ -32,6 +37,7 @@ const safetyChecklistSchema = z.looseObject({
   prepared_at: z.string().nullable(),
   consume_by_at: z.string().nullable(),
   storage_condition: z.string().nullable(),
+  storage_other_text: z.string().nullish(),
   storage_temperature_c: z.number().nullable(),
   packaging_intact: z.boolean().nullable(),
   completed_at: z.string().nullable(),
@@ -67,15 +73,27 @@ const reportSchema = z.looseObject({
 
 const bodySchema = z.looseObject({
   report: reportSchema.nullable(),
+  // A response without photos (an older server) means no photos, not a parse failure.
+  photos: donorDonationPhotosSchema.default(() => ({
+    pickup: null,
+    handover: null,
+    distribution: [],
+  })),
 });
 
 export type TrackingReport = z.infer<typeof reportSchema>;
 
-/** The report inside the route's `{ report }` body, or null when the body is malformed. */
-export function parseTrackingResponse(body: unknown): TrackingReport | null {
+/** The route's `{ report, photos }` body; photos default to empty when missing. */
+export type TrackingResponse = {
+  report: TrackingReport;
+  photos: DonorDonationPhotos;
+};
+
+/** The report and photos inside the route body, or null when the body is malformed. */
+export function parseTrackingResponse(body: unknown): TrackingResponse | null {
   const parsed = bodySchema.safeParse(body);
-  if (!parsed.success) return null;
-  return parsed.data.report;
+  if (!parsed.success || parsed.data.report === null) return null;
+  return { report: parsed.data.report, photos: parsed.data.photos };
 }
 
 /** "#9FC03951": the first 8 characters of the donation id, upper case. */
@@ -140,12 +158,41 @@ function distributedDetail(report: TrackingReport): string {
   return `${count} ${entryWord} · ${distributed} of ${donated} ${portionWord} distributed`;
 }
 
+/** Photos shown under a done step, keyed by the step's status. Pending steps get none. */
+function imagesForStep(status: DonationStatus, photos: DonorDonationPhotos): TimelineImage[] {
+  if (status === DonationStatus.PICKED_UP && photos.pickup !== null) {
+    return [{ src: photos.pickup, label: "Pickup photo" }];
+  }
+  if (status === DonationStatus.DELIVERED && photos.handover !== null) {
+    return [{ src: photos.handover, label: "Handover photo" }];
+  }
+  return [];
+}
+
+/** Distribution photos numbered by their position in the signed list. */
+function distributionImages(photos: DonorDonationPhotos): TimelineImage[] {
+  return photos.distribution.map((src, index) => ({
+    src,
+    label: `Distribution photo ${index + 1}`,
+  }));
+}
+
+/** Spread into a step: no photos means no `images` key at all. */
+function withImages(images: TimelineImage[]): { images?: TimelineImage[] } {
+  return images.length === 0 ? {} : { images };
+}
+
 /**
  * The six-step journey, plus one final step for an exit or an expired donation.
  * A step is done only when the matching TRANSITION entry exists; the earliest one
- * supplies the time. Distributed is done when distribution entries exist.
+ * supplies the time. Distributed is done when distribution entries exist. Photos
+ * are attached only to the done Picked up, Delivered and Distributed steps.
  */
-export function buildJourney(report: TrackingReport, timeZone?: string): TimelineStep[] {
+export function buildJourney(
+  report: TrackingReport,
+  photos: DonorDonationPhotos,
+  timeZone?: string,
+): TimelineStep[] {
   const volunteerName = report.volunteer?.first_name?.trim() ?? "";
   const steps: TimelineStep[] = [];
 
@@ -175,13 +222,19 @@ export function buildJourney(report: TrackingReport, timeZone?: string): Timelin
       title: step.title,
       detail: detailWithTime(transition.at, timeZone, suffix),
       done: true,
+      ...withImages(imagesForStep(step.status, photos)),
     });
   }
 
   const entries = report.distribution.entries?.length ?? 0;
   steps.push(
     entries > 0
-      ? { title: "Distributed", detail: distributedDetail(report), done: true }
+      ? {
+          title: "Distributed",
+          detail: distributedDetail(report),
+          done: true,
+          ...withImages(distributionImages(photos)),
+        }
       : { title: "Distributed", detail: PENDING_DISTRIBUTION, done: false },
   );
 
@@ -289,18 +342,6 @@ export function volunteerText(volunteer: TrackingReport["volunteer"]): string[] 
   return lines;
 }
 
-const STORAGE_LABELS: Record<StorageCondition, string> = {
-  [StorageCondition.ROOM_TEMPERATURE]: "Room temperature",
-  [StorageCondition.HOT_HELD]: "Hot-held",
-  [StorageCondition.REFRIGERATED]: "Refrigerated",
-  [StorageCondition.FROZEN]: "Frozen",
-};
-
-/** A known condition reads as a label; an unknown value is shown exactly as it came. */
-function storageLabel(value: string): string {
-  return (STORAGE_LABELS as Record<string, string>)[value] ?? value;
-}
-
 /** The food and safety lines: portions and category, then the checklist answers. */
 export function foodSafetyLines(report: TrackingReport, timeZone?: string): string[] {
   const lines: string[] = [];
@@ -325,7 +366,10 @@ export function foodSafetyLines(report: TrackingReport, timeZone?: string): stri
       if (consumeBy !== null) lines.push(`Consume by: ${consumeBy}`);
     }
     if (checklist.storage_condition !== null) {
-      const condition = storageLabel(checklist.storage_condition);
+      const condition = describeStorageCondition(
+        checklist.storage_condition,
+        checklist.storage_other_text,
+      );
       const temperature = checklist.storage_temperature_c;
       lines.push(
         temperature === null

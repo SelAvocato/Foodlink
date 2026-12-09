@@ -25,3 +25,16 @@ export const donorDonationReportSchema = z.looseObject({
 });
 
 export type DonorDonationReport = z.infer<typeof donorDonationReportSchema>;
+
+/**
+ * The donation's stored photos as the tracking screen sees them: short-lived signed
+ * URLs only, never a storage key or an image id. The journey shows each one under
+ * its step (Pickup photo, Handover photo, Distribution photos).
+ */
+export const donorDonationPhotosSchema = z.strictObject({
+  pickup: z.string().nullable(),
+  handover: z.string().nullable(),
+  distribution: z.array(z.string()),
+});
+
+export type DonorDonationPhotos = z.infer<typeof donorDonationPhotosSchema>;

@@ -1,5 +1,6 @@
 import { ALLOWED_IMAGE_TYPES } from "@/contracts/image";
 import { volunteerRegistrationSchema } from "@/contracts/registration";
+import { rateLimitMessage, retryAfterMinutes } from "../rate-limit-message";
 
 /**
  * Mirrors MAX_PROOF_BYTES in the volunteer signup route, which is not exported.
@@ -44,6 +45,7 @@ export type RegistrationResponseOutcome =
   | { kind: "success" }
   | { kind: "email_taken" }
   | { kind: "invalid"; errors: RegistrationFormErrors }
+  | { kind: "rate_limited"; message: string }
   | { kind: "failed" };
 
 const ALLOWED_PROOF_TYPES = new Set<string>(ALLOWED_IMAGE_TYPES);
@@ -211,9 +213,11 @@ function mapServerKey(key: string): RegistrationFieldKey {
 export function interpretRegistrationResponse(
   status: number,
   body: unknown,
+  retryAfter?: string | null,
 ): RegistrationResponseOutcome {
   if (status === 201) return { kind: "success" };
   if (status === 409) return { kind: "email_taken" };
+  if (status === 429) return { kind: "rate_limited", message: rateLimitMessage(retryAfterMinutes(retryAfter)) };
   if (status !== 400) return { kind: "failed" };
 
   const errors: RegistrationFormErrors = {};

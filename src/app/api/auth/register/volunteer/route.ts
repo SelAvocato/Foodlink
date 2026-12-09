@@ -2,6 +2,11 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { MAX_IMAGE_BYTES } from "@/contracts/image";
 import { volunteerRegistrationSchema } from "@/contracts/registration";
+import { safeErrorSummary } from "@/lib/safe-error";
+import { rateLimitKey } from "@/server/auth/client-ip";
+import { checkRateLimit, retryMessage, SIGNUP_RATE_LIMIT } from "@/server/rate-limit/rate-limit";
+import type { RateLimitResult } from "@/server/rate-limit/rate-limit";
+import { prismaRateLimitStore } from "@/server/rate-limit/prisma-rate-limit-store";
 import { registerVolunteer } from "@/server/registration/register-volunteer";
 import { prismaRegistrationStore } from "@/server/registration/prisma-registration-store";
 import { createServerStorage } from "@/server/storage";
@@ -55,6 +60,27 @@ export async function POST(request: Request) {
 
     if (!parsed.success) {
         return invalidRequest("Some registration fields are invalid.", z.flattenError(parsed.error));
+    }
+
+    let rateLimit: RateLimitResult;
+    try {
+        rateLimit = await checkRateLimit(
+            { store: prismaRateLimitStore },
+            { ...SIGNUP_RATE_LIMIT, keyHash: rateLimitKey(request.headers) },
+        );
+    } catch (error) {
+        console.error("Signup rate limit failure", safeErrorSummary(error));
+        return NextResponse.json(
+            { error: "INTERNAL_ERROR", message: "Could not submit the registration. Try again later." },
+            { status: 500 },
+        );
+    }
+
+    if (!rateLimit.ok) {
+        return NextResponse.json(
+            { error: "RATE_LIMITED", message: retryMessage(rateLimit.retryAfterSeconds) },
+            { status: 429, headers: { "Retry-After": String(rateLimit.retryAfterSeconds) } },
+        );
     }
 
     const result = await registerVolunteer(

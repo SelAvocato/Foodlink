@@ -57,6 +57,7 @@ function createTransactionAdapter(tx: typeof prisma): ChecklistTx {
         consume_by_at: row.consumeByAt,
         storage_condition: row.storageCondition,
         storage_temperature_c: row.storageTemperatureC,
+        storage_other_text: row.storageOtherText,
         packaging_intact: row.packagingIntact,
         allergens_confirmed: row.allergensConfirmed,
         not_customer_plate_leftovers: row.notCustomerPlateLeftovers,
@@ -83,7 +84,7 @@ export const prismaChecklistStore: ChecklistStore = {
       select: {
         donor_id: true,
         pickup_end: true,
-        food_categories: { select: { requires_prepared_time: true, requires_storage_info: true } },
+        food_categories: { select: { code: true, requires_prepared_time: true, requires_storage_info: true } },
       },
     });
     if (!donation) return null;
@@ -92,6 +93,7 @@ export const prismaChecklistStore: ChecklistStore = {
       pickupEnd: donation.pickup_end,
       requiresPreparedTime: donation.food_categories.requires_prepared_time,
       requiresStorageInfo: donation.food_categories.requires_storage_info,
+      categoryCode: donation.food_categories.code,
     };
   },
   async readChecklist(donationId): Promise<StoredChecklist | null> {
@@ -103,6 +105,7 @@ export const prismaChecklistStore: ChecklistStore = {
         consume_by_at: true,
         storage_condition: true,
         storage_temperature_c: true,
+        storage_other_text: true,
         packaging_intact: true,
         allergens_confirmed: true,
         not_customer_plate_leftovers: true,
@@ -115,6 +118,7 @@ export const prismaChecklistStore: ChecklistStore = {
       preparedAt: row.prepared_at,
       consumeByAt: row.consume_by_at,
       storageCondition: row.storage_condition,
+      storageOtherText: row.storage_other_text,
       // numeric(5,2) arrives as a Decimal; the contract speaks plain numbers.
       storageTemperatureC: row.storage_temperature_c === null ? null : Number(row.storage_temperature_c),
       packagingIntact: row.packaging_intact,

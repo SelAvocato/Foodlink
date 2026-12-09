@@ -22,14 +22,15 @@ import {
 const DONATION_ID = "9fc03951-1111-4111-8111-111111111111";
 const OTHER_ID = "8ab1e2a0-2222-4222-9222-222222222222";
 
-const BOTH = { requiresPreparedTime: true, requiresStorageInfo: true };
-const NEITHER = { requiresPreparedTime: false, requiresStorageInfo: false };
+const BOTH = { requiresPreparedTime: true, requiresStorageInfo: true, categoryCode: "COOKED_MEALS" };
+const NEITHER = { requiresPreparedTime: false, requiresStorageInfo: false, categoryCode: "FRESH_PRODUCE" };
 
 function emptyForm(overrides: Partial<ChecklistForm> = {}): ChecklistForm {
   return {
     preparedAt: "",
     consumeByAt: "",
     storageCondition: "",
+    storageOtherText: "",
     storageTemperature: "",
     allergenCodes: [],
     noneSelected: false,

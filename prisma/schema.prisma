@@ -292,6 +292,7 @@ model donation_safety_checklists {
   consume_by_at                DateTime?          @db.Timestamptz(6)
   storage_condition            storage_condition?
   storage_temperature_c        Decimal?           @db.Decimal(5, 2)
+  storage_other_text           String?
   packaging_intact             Boolean?
   allergens_confirmed          Boolean?
   not_customer_plate_leftovers Boolean?
@@ -514,6 +515,16 @@ model one_time_codes {
   @@index([expires_at], map: "one_time_codes_expires_idx")
   @@index([email, purpose, created_at(sort: Desc)], map: "otp_rate_limit_idx")
   @@index([user_id, created_at(sort: Desc)], map: "otp_user_idx", where: raw("(user_id IS NOT NULL)"))
+}
+
+model rate_limit_counters {
+  bucket       String   @db.VarChar(32)
+  key_hash     String   @db.Char(16)
+  window_start DateTime @db.Timestamptz(6)
+  hit_count    Int      @default(1)
+
+  @@id([bucket, key_hash, window_start])
+  @@index([window_start], map: "rate_limit_counters_window_idx")
 }
 
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
@@ -755,6 +766,7 @@ enum storage_condition {
   HOT_HELD
   REFRIGERATED
   FROZEN
+  OTHER
 }
 
 enum unusable_reason {

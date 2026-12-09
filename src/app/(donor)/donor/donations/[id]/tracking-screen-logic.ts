@@ -1,4 +1,5 @@
-import type { TrackingReport } from "./tracking-logic";
+import type { DonorDonationPhotos } from "@/contracts/donor-donation-detail";
+import type { TrackingReport, TrackingResponse } from "./tracking-logic";
 
 /** The one refusal message for a cancel the service would not accept. */
 export const NOT_CANCELLABLE_MESSAGE = "This donation can no longer be cancelled.";
@@ -6,21 +7,53 @@ export const NOT_CANCELLABLE_MESSAGE = "This donation can no longer be cancelled
 export const CANCEL_FAILURE_MESSAGE = "We could not cancel this donation. Please try again.";
 
 export type LoadDecision =
-  | { kind: "ready"; report: TrackingReport }
+  | { kind: "ready"; report: TrackingReport; photos: DonorDonationPhotos }
   | { kind: "not-found" }
   | { kind: "error" };
 
 /**
  * What one load answer means. 404 (unknown or another donor's donation) and 400
- * (malformed id) are "not found"; a 2xx body with a report is ready; anything
- * else fails — other statuses, a missing status from a timeout, a null parse.
+ * (malformed id) are "not found"; a 2xx body with a parsed report and photos is
+ * ready; anything else fails — other statuses, a missing status from a timeout, a
+ * null parse.
  */
-export function classifyLoad(status: number | null, report: TrackingReport | null): LoadDecision {
+export function classifyLoad(
+  status: number | null,
+  parsed: TrackingResponse | null,
+): LoadDecision {
   if (status === 404 || status === 400) return { kind: "not-found" };
-  if (status !== null && status >= 200 && status < 300 && report !== null) {
-    return { kind: "ready", report };
+  if (status !== null && status >= 200 && status < 300 && parsed !== null) {
+    return { kind: "ready", report: parsed.report, photos: parsed.photos };
   }
   return { kind: "error" };
+}
+
+/** Renew the report and its signed photo links a minute before the 300 s links expire. */
+export const PHOTO_RENEW_MS = 240_000;
+/** A tab shown again renews at once when its last load is older than this. */
+export const RENEW_ON_VISIBLE_AFTER_MS = 200_000;
+
+export type KeyedDecision = { key: string; decision: LoadDecision };
+
+/**
+ * What a background renewal does to the shown answer: it replaces it only when the
+ * screen still shows a ready answer for the same id and attempt and the renewal came
+ * back ready. Null means keep the current answer (a failed renewal waits for the next
+ * tick; the screen never goes back to loading or to an error because of a renewal).
+ */
+export function adoptRenewal(
+  current: KeyedDecision | null,
+  renewalKey: string,
+  next: LoadDecision,
+): KeyedDecision | null {
+  if (current === null || current.key !== renewalKey) return null;
+  if (current.decision.kind !== "ready" || next.kind !== "ready") return null;
+  return { key: renewalKey, decision: next };
+}
+
+/** Whether a tab that became visible again should renew now instead of at the next tick. */
+export function shouldRenewOnVisible(lastLoadedMs: number, nowMs: number): boolean {
+  return nowMs - lastLoadedMs > RENEW_ON_VISIBLE_AFTER_MS;
 }
 
 export type CancelOutcome =

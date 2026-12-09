@@ -1,6 +1,8 @@
 import { z } from "zod";
 import { StorageCondition } from "@/contracts/enums";
 import { SHELF_LIFE_MESSAGE, isConsumeByTooSoon } from "@/lib/min-shelf-life";
+import { isSealedFoodCategory } from "@/lib/sealed-food";
+import { STORAGE_OTHER_TEXT_MAX } from "@/lib/storage-condition";
 import { messageForError } from "./photo-step-logic";
 
 /** One entry of the food-options allergen list the wizard already fetched. */
@@ -10,6 +12,8 @@ export type AllergenOption = { code: string; name: string };
 export type ChecklistFlags = {
   requiresPreparedTime: boolean;
   requiresStorageInfo: boolean;
+  /** The category code, for the sealed-food storage rule. */
+  categoryCode: string;
 };
 
 /** The step's form state, as the inputs show it: local strings, never dates. */
@@ -17,6 +21,7 @@ export type ChecklistForm = {
   preparedAt: string;
   consumeByAt: string;
   storageCondition: string;
+  storageOtherText: string;
   storageTemperature: string;
   allergenCodes: string[];
   noneSelected: boolean;
@@ -29,6 +34,7 @@ export type ChecklistBody = {
   preparedAt?: string;
   consumeByAt?: string;
   storageCondition?: StorageCondition;
+  storageOtherText?: string;
   storageTemperatureC?: number;
   packagingIntact: boolean;
   allergensConfirmed: boolean;
@@ -40,6 +46,26 @@ const MIN_TEMPERATURE_C = -50;
 const MAX_TEMPERATURE_C = 100;
 
 const storageConditionSchema = z.enum(StorageCondition);
+
+/** Shown when Other is chosen without a description; the server uses the same words. */
+export const STORAGE_OTHER_MESSAGE = `Describe the storage condition (up to ${STORAGE_OTHER_TEXT_MAX} characters).`;
+
+/** Storage answers are asked for cooked meals (the category flag) and for sealed food (a team rule). */
+export function showsStorageFields(flags: ChecklistFlags): boolean {
+  return flags.requiresStorageInfo || isSealedFoodCategory(flags.categoryCode);
+}
+
+/** Cooked meals need a temperature; for sealed food it is optional. */
+export function storageTemperatureRequired(flags: ChecklistFlags): boolean {
+  return flags.requiresStorageInfo;
+}
+
+/** Other without a description: the message to show under the field, or null when it passes. */
+export function storageOtherMessage(form: ChecklistForm, flags: ChecklistFlags): string | null {
+  if (!showsStorageFields(flags)) return null;
+  if (form.storageCondition !== StorageCondition.OTHER) return null;
+  return form.storageOtherText.trim() === "" ? STORAGE_OTHER_MESSAGE : null;
+}
 
 /**
  * The datetime-local value (a local wall time with no offset) as the ISO string
@@ -92,17 +118,19 @@ function parseTemperature(value: string): number | null {
 export function buildChecklistBody(form: ChecklistForm, flags: ChecklistFlags): ChecklistBody {
   const preparedAt = flags.requiresPreparedTime ? toIsoWithOffset(form.preparedAt) : null;
   const consumeByAt = toIsoWithOffset(form.consumeByAt);
-  const storageCondition = flags.requiresStorageInfo
-    ? parseStorageCondition(form.storageCondition)
-    : null;
-  const storageTemperatureC = flags.requiresStorageInfo
-    ? parseTemperature(form.storageTemperature)
-    : null;
+  const showsStorage = showsStorageFields(flags);
+  const storageCondition = showsStorage ? parseStorageCondition(form.storageCondition) : null;
+  const storageTemperatureC = showsStorage ? parseTemperature(form.storageTemperature) : null;
+  const storageOtherText =
+    storageCondition === StorageCondition.OTHER && form.storageOtherText.trim() !== ""
+      ? form.storageOtherText.trim()
+      : null;
 
   return {
     ...(preparedAt !== null ? { preparedAt } : {}),
     ...(consumeByAt !== null ? { consumeByAt } : {}),
     ...(storageCondition !== null ? { storageCondition } : {}),
+    ...(storageOtherText !== null ? { storageOtherText } : {}),
     ...(storageTemperatureC !== null ? { storageTemperatureC } : {}),
     packagingIntact: form.packagingIntact,
     allergensConfirmed: form.allergenCodes.length > 0 || form.noneSelected,
@@ -152,6 +180,7 @@ export function deriveInitialForm(input: {
     preparedAt: fromIsoToLocalInput(checklist?.preparedAt ?? null),
     consumeByAt: fromIsoToLocalInput(checklist?.consumeByAt ?? null),
     storageCondition: checklist?.storageCondition ?? "",
+    storageOtherText: checklist?.storageOtherText ?? "",
     storageTemperature:
       checklist === null || checklist.storageTemperatureC === null
         ? ""
@@ -172,6 +201,7 @@ const MISSING_MESSAGES: Record<string, string> = {
   notCustomerPlateLeftovers: "Confirm the food is not plate leftovers.",
   preparedAt: "Add the time prepared.",
   storageCondition: "Choose a storage condition.",
+  storageOtherText: STORAGE_OTHER_MESSAGE,
   storageTemperatureC: "Add the storage temperature (between -50 and 100 °C).",
 };
 
@@ -192,6 +222,7 @@ const CHECKLIST_ERROR_MESSAGES: Record<string, string> = {
   CONSUME_BY_NOT_AFTER_PREPARED: "The consume-by time must be after the prepared time.",
   CONSUME_BY_NOT_AFTER_PICKUP_END: "The consume-by time must be after the pickup window ends.",
   CONSUME_BY_TOO_SOON: SHELF_LIFE_MESSAGE,
+  STORAGE_OTHER_TEXT_REQUIRED: STORAGE_OTHER_MESSAGE,
 };
 
 /** Messages come from the code only; an unknown code or none at all is the generic one. */
@@ -228,6 +259,7 @@ const checklistViewSchema = z.looseObject({
   preparedAt: z.string().nullable(),
   consumeByAt: z.string().nullable(),
   storageCondition: z.enum(StorageCondition).nullable(),
+  storageOtherText: z.string().nullable().optional(),
   storageTemperatureC: z.number().nullable(),
   packagingIntact: z.boolean().nullable(),
   allergensConfirmed: z.boolean().nullable(),

@@ -5,6 +5,12 @@ import { POST } from "./route";
 vi.mock("@/server/registration/register-volunteer", () => ({ registerVolunteer: vi.fn() }));
 vi.mock("@/server/registration/prisma-registration-store", () => ({ prismaRegistrationStore: {} }));
 vi.mock("@/server/storage", () => ({ createServerStorage: vi.fn(() => ({})) }));
+vi.mock("@/server/auth/client-ip", () => ({ rateLimitKey: () => "0123456789abcdef" }));
+vi.mock("@/server/rate-limit/rate-limit", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/server/rate-limit/rate-limit")>();
+  return { ...actual, checkRateLimit: vi.fn().mockResolvedValue({ ok: true }) };
+});
+vi.mock("@/server/rate-limit/prisma-rate-limit-store", () => ({ prismaRateLimitStore: {} }));
 
 const PROOF_MESSAGE = "Proof must be a JPEG, PNG, or WebP image up to 4 MB.";
 const proofBytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]);

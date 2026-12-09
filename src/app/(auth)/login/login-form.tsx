@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { FormField } from "@/components/shared/form-field";
 import { FeedbackBanner } from "@/components/shared/feedback-banner";
+import { rateLimitMessageFromError } from "./login-rate-limit";
 import { accountStatusFromError } from "./login-status";
 
 const LOCKOUT_STORAGE_KEY = "fl-login-locked-until";
@@ -116,6 +117,11 @@ export function LoginForm({ footer }: { footer?: React.ReactNode }) {
         setLockoutUntil(until);
         setNow(Date.now());
         window.sessionStorage.setItem(LOCKOUT_STORAGE_KEY, `${LOCKOUT_ERROR_PREFIX}${until.toISOString()}`);
+        return;
+      }
+      const rateLimitMessage = rateLimitMessageFromError(result.error);
+      if (rateLimitMessage) {
+        setFormError(rateLimitMessage);
         return;
       }
       const accountStatus = accountStatusFromError(result.error);

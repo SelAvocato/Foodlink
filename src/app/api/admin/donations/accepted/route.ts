@@ -27,15 +27,20 @@ export async function GET(request: Request) {
     }
 
     // The clock lives here, never in the service, so the expiry filter is testable.
-    const donations = await listAcceptedDonations(
+    const result = await listAcceptedDonations(
       { store: prismaAcceptedDonationsStore },
-      { now: new Date(), limit: parsed.data.limit },
+      {
+        now: new Date(),
+        q: parsed.data.q,
+        page: parsed.data.page,
+        pageSize: parsed.data.pageSize,
+      },
     );
 
-    return NextResponse.json(
-      { donations },
-      { status: 200, headers: { "Cache-Control": "no-store" } },
-    );
+    return NextResponse.json(result, {
+      status: 200,
+      headers: { "Cache-Control": "no-store" },
+    });
   } catch (error) {
     if (error instanceof AuthorizationError) {
       return authErrorResponse(error);

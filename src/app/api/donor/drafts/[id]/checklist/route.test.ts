@@ -35,6 +35,7 @@ const checklistView: ChecklistView = {
   consumeByAt: "2026-11-08T14:00:00.000Z",
   storageCondition: "REFRIGERATED",
   storageTemperatureC: 4,
+  storageOtherText: null,
   packagingIntact: true,
   allergensConfirmed: true,
   notCustomerPlateLeftovers: true,
@@ -181,6 +182,7 @@ describe("PUT /api/donor/drafts/[id]/checklist", () => {
     ["CONSUME_BY_NOT_AFTER_PREPARED", 422, "The consume-by time must be after the prepared time."],
     ["CONSUME_BY_NOT_AFTER_PICKUP_END", 422, "The consume-by time must be after the pickup window ends."],
     ["CONSUME_BY_TOO_SOON", 422, SHELF_LIFE_MESSAGE],
+    ["STORAGE_OTHER_TEXT_REQUIRED", 422, "Describe the storage condition (up to 120 characters)."],
   ] as const)("answers %s with status %i", async (error, status, message) => {
     vi.mocked(saveChecklist).mockResolvedValue({ ok: false, error });
 

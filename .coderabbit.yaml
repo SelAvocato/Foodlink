@@ -11,7 +11,7 @@ reviews:
         Prisma schema and migration changes must mirror the locked baseline in db/baseline. Flag model, enum or migration edits, and flag any generated client change that does not have a corresponding reviewed database change.
     - path: "db/ci-check.sql"
       instructions: |
-        This file pins the locked catalog: 35 tables, 5 views, 21 non-internal triggers, 14 functions, 1 procedure, 119 indexes, 14 enums, 72 check constraints, 0 public tables without RLS and 5 food categories. Flag any edit to these expectations unless the pull request also contains an approved schema change and a decision-log entry.
+        This file pins the locked catalog: 36 tables, 5 views, 21 non-internal triggers, 14 functions, 1 procedure, 121 indexes, 14 enums, 74 check constraints, 0 public tables without RLS and 5 food categories. Flag any edit to these expectations unless the pull request also contains an approved schema change and a decision-log entry.
     - path: "src/server/**"
       instructions: |
         Every donation status change must go through transitionDonation() in src/server/donations/transition-donation.ts. Flag direct UPDATE donations SET status statements, duplicated transition logic, wrappers that skip the tracking event, donor notification or audit row, and any new service that writes a status outside the central rule.

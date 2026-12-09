@@ -189,6 +189,7 @@ describe("listScreeningQueue", () => {
       consumeByAt: new Date("2026-11-06T18:00:00.000Z"),
       storageCondition: "REFRIGERATED" as const,
       storageTemperatureC: 4.5,
+      storageOtherText: null,
       packagingIntact: true,
       allergensConfirmed: true,
       notCustomerPlateLeftovers: true,

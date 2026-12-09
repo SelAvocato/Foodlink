@@ -1,4 +1,5 @@
 import { formatWindow } from "@/app/(donor)/donor/donate/review-logic";
+import { describeStorageCondition } from "@/lib/storage-condition";
 import {
   NOT_SET,
   STATUS_LABELS,
@@ -6,7 +7,7 @@ import {
   taskCode,
   type LoadFailure,
 } from "@/app/(volunteer)/volunteer/assigned-tasks-logic";
-import { STORAGE_LABELS, type TaskDetail } from "./inspection/pickup-inspection-logic";
+import type { TaskDetail } from "./inspection/pickup-inspection-logic";
 import { dropoffPagePath } from "./dropoff/dropoff-logic";
 import type { VolunteerChecklistResponse } from "@/contracts/volunteer-checklist";
 
@@ -115,7 +116,7 @@ function storageLine(checklist: VolunteerChecklistResponse): string[] {
   if (checklist.storageCondition === null) {
     parts.push("Storage not recorded");
   } else {
-    parts.push(STORAGE_LABELS[checklist.storageCondition]);
+    parts.push(describeStorageCondition(checklist.storageCondition, checklist.storageOtherText));
   }
   if (checklist.storageTemperatureC !== null) parts.push(`${checklist.storageTemperatureC}°C`);
   parts.push(

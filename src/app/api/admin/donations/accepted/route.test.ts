@@ -1,6 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { AuthenticatedActor } from "@/contracts/authz";
-import type { AcceptedDonationRow } from "@/server/admin/accepted-donations";
+import type {
+  AcceptedDonationRow,
+  AcceptedDonationsPage,
+} from "@/server/admin/accepted-donations";
 import { prismaAcceptedDonationsStore } from "@/server/admin/prisma-accepted-donations-store";
 import { AuthorizationError, requireRole } from "@/server/auth/require-role";
 import { GET } from "./route";
@@ -44,6 +47,10 @@ function row(overrides: Partial<AcceptedDonationRow> = {}): AcceptedDonationRow 
   };
 }
 
+function page(rows: AcceptedDonationRow[] = [], total = rows.length): AcceptedDonationsPage {
+  return { rows, total };
+}
+
 function get(query = ""): Promise<Response> {
   return GET(new Request(`http://localhost/api/admin/donations/accepted${query}`));
 }
@@ -55,7 +62,7 @@ function findAcceptedDonations() {
 beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(requireRole).mockResolvedValue(adminActor);
-  findAcceptedDonations().mockResolvedValue([]);
+  findAcceptedDonations().mockResolvedValue(page());
 });
 
 describe("GET /api/admin/donations/accepted", () => {
@@ -64,7 +71,7 @@ describe("GET /api/admin/donations/accepted", () => {
       new AuthorizationError("UNAUTHENTICATED", "Sign in to access this resource."),
     );
 
-    // limit=0 would be a 400 if the query were read first.
+    // limit is refused now, so ?limit=0 would be a 400 if the query were read first.
     const res = await get("?limit=0");
 
     expect(res.status).toBe(401);
@@ -106,20 +113,27 @@ describe("GET /api/admin/donations/accepted", () => {
     expect(findAcceptedDonations()).not.toHaveBeenCalled();
   });
 
-  it.each(["limit=0", "limit=101", "limit=1.5", "limit=abc", "status=ACCEPTED"])(
-    "answers 400 INVALID_REQUEST with details for ?%s",
-    async (query) => {
-      const res = await get(`?${query}`);
+  it.each([
+    "limit=10",
+    "page=0",
+    "page=10001",
+    "page=1.5",
+    "page=abc",
+    "pageSize=0",
+    "pageSize=51",
+    "pageSize=abc",
+    "status=ACCEPTED",
+  ])("answers 400 INVALID_REQUEST with details for ?%s", async (query) => {
+    const res = await get(`?${query}`);
 
-      expect(res.status).toBe(400);
-      const body = await res.json();
-      expect(body.error).toBe("INVALID_REQUEST");
-      expect(body.details).toBeDefined();
-      expect(findAcceptedDonations()).not.toHaveBeenCalled();
-    },
-  );
+    expect(res.status).toBe(400);
+    const body = await res.json();
+    expect(body.error).toBe("INVALID_REQUEST");
+    expect(body.details).toBeDefined();
+    expect(findAcceptedDonations()).not.toHaveBeenCalled();
+  });
 
-  it("returns the wrapped donation list on success with the default limit and no-store", async () => {
+  it("returns the page with the defaults page 1, page size 10 and no search", async () => {
     const rows = [
       row({ donationId: "d1", foodName: "Fresh produce" }),
       row({
@@ -130,7 +144,7 @@ describe("GET /api/admin/donations/accepted", () => {
         pickupEnd: new Date("2099-11-10T14:00:00.000Z"),
       }),
     ];
-    findAcceptedDonations().mockResolvedValue(rows);
+    findAcceptedDonations().mockResolvedValue(page(rows));
 
     const res = await get();
 
@@ -153,23 +167,74 @@ describe("GET /api/admin/donations/accepted", () => {
           pickupEnd: "2099-11-10T14:00:00.000Z",
         },
       ],
+      total: 2,
+      page: 1,
+      pageSize: 10,
     });
     expect(findAcceptedDonations()).toHaveBeenCalledTimes(1);
-    // The service receives the clock from the route; the default limit is 50.
-    const [now, limit] = findAcceptedDonations().mock.calls[0];
-    expect(now).toBeInstanceOf(Date);
-    expect(limit).toBe(50);
+    expect(findAcceptedDonations()).toHaveBeenCalledWith(expect.any(Date), {
+      nameQuery: undefined,
+      skip: 0,
+      take: 10,
+    });
   });
 
-  it("passes the parsed limit to the store", async () => {
-    const res = await get("?limit=10");
+  it("passes the name search and the page window to the store", async () => {
+    findAcceptedDonations().mockResolvedValue(page([], 7));
+
+    const res = await get("?q=Maria&page=2&pageSize=5");
+    const body = await res.json();
 
     expect(res.status).toBe(200);
-    const [, limit] = findAcceptedDonations().mock.calls[0];
-    expect(limit).toBe(10);
+    expect(findAcceptedDonations()).toHaveBeenCalledTimes(1);
+    expect(findAcceptedDonations()).toHaveBeenCalledWith(expect.any(Date), {
+      nameQuery: "Maria",
+      skip: 5,
+      take: 5,
+    });
+    expect(body).toEqual({ donations: [], total: 7, page: 2, pageSize: 5 });
   });
 
-  it("returns only the five fields, so a leaky store row cannot expose anything else", async () => {
+  it("treats a blank search as no search", async () => {
+    await get("?q=%20%20");
+
+    expect(findAcceptedDonations()).toHaveBeenCalledWith(expect.any(Date), {
+      nameQuery: undefined,
+      skip: 0,
+      take: 10,
+    });
+  });
+
+  it("serves the last page when the requested page is past the end", async () => {
+    findAcceptedDonations()
+      .mockResolvedValueOnce(page([], 12))
+      .mockResolvedValueOnce(page([row({ donationId: "last-a" }), row({ donationId: "last-b" })], 12));
+
+    const res = await get("?page=5");
+    const body = await res.json();
+
+    expect(res.status).toBe(200);
+    expect(findAcceptedDonations()).toHaveBeenCalledTimes(2);
+    expect(findAcceptedDonations()).toHaveBeenNthCalledWith(1, expect.any(Date), {
+      nameQuery: undefined,
+      skip: 40,
+      take: 10,
+    });
+    expect(findAcceptedDonations()).toHaveBeenNthCalledWith(2, expect.any(Date), {
+      nameQuery: undefined,
+      skip: 10,
+      take: 10,
+    });
+    expect(body.page).toBe(2);
+    expect(body.pageSize).toBe(10);
+    expect(body.total).toBe(12);
+    expect(body.donations.map((item: { donationId: string }) => item.donationId)).toEqual([
+      "last-a",
+      "last-b",
+    ]);
+  });
+
+  it("returns only the five row fields, so a leaky store row cannot expose anything else", async () => {
     const leaky = Object.assign(row({ donationId: "leaky-1" }), {
       donorEmail: "donor@example.com",
       donorPhone: "+639170000000",
@@ -178,12 +243,13 @@ describe("GET /api/admin/donations/accepted", () => {
       qrToken: "qr-token-value",
       storageKey: "food-photos/secret.jpg",
     });
-    findAcceptedDonations().mockResolvedValue([leaky]);
+    findAcceptedDonations().mockResolvedValue(page([leaky]));
 
     const res = await get();
     const body = await res.json();
 
     expect(res.status).toBe(200);
+    expect(Object.keys(body).sort()).toEqual(["donations", "page", "pageSize", "total"]);
     expect(Object.keys(body.donations[0]).sort()).toEqual([
       "donationId",
       "donorName",
@@ -210,11 +276,16 @@ describe("GET /api/admin/donations/accepted", () => {
     }
   });
 
-  it("returns 200 with an empty array when nothing is waiting", async () => {
+  it("returns 200 with an empty page when nothing is waiting", async () => {
     const res = await get();
 
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ donations: [] });
+    expect(await res.json()).toEqual({
+      donations: [],
+      total: 0,
+      page: 1,
+      pageSize: 10,
+    });
   });
 
   it("answers 500 with a generic message and logs only a safe summary", async () => {

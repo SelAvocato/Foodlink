@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { screeningDecisionSchema, type ScreeningDecisionBody } from "@/contracts/screening-decision";
 import { StorageCondition } from "@/contracts/enums";
+import { describeStorageCondition } from "@/lib/storage-condition";
 
 /** Shown when a request fails for a reason the page has no words for. */
 export const GENERIC_ERROR = "Something went wrong. Please try again.";
@@ -17,6 +18,7 @@ const checklistSchema = z.strictObject({
   preparedAt: isoDate.nullable(),
   consumeByAt: isoDate.nullable(),
   storageCondition: z.enum(StorageCondition).nullable(),
+  storageOtherText: z.string().nullable(),
   storageTemperatureC: z.number().nullable(),
   packagingIntact: z.boolean().nullable(),
   allergensConfirmed: z.boolean().nullable(),
@@ -97,19 +99,6 @@ export function reasonText(notes: string | null, signs: readonly string[]): stri
   return parts.length > 0 ? parts.join(REASON_SEPARATOR) : "No reason given";
 }
 
-/** Known codes from the storage_condition enum; an unknown code shows as itself. */
-const STORAGE_CONDITION_LABELS: Record<string, string> = {
-  ROOM_TEMPERATURE: "Room temperature",
-  HOT_HELD: "Hot held",
-  REFRIGERATED: "Refrigerated",
-  FROZEN: "Frozen",
-};
-
-/** Object.hasOwn keeps inherited names such as "__proto__" from resolving to a label. */
-export function storageConditionLabel(code: string): string {
-  return Object.hasOwn(STORAGE_CONDITION_LABELS, code) ? STORAGE_CONDITION_LABELS[code] : code;
-}
-
 function partValue(parts: Intl.DateTimeFormatPart[], type: Intl.DateTimeFormatPart["type"]): string {
   return parts.find((part) => part.type === type)?.value ?? "";
 }
@@ -140,10 +129,11 @@ function dateOrNotSet(iso: string | null): string {
 /** Both parts of the storage answer; whichever is missing is skipped, both missing is "Not set". */
 function storageText(
   condition: StorageCondition | null,
+  otherText: string | null,
   temperatureC: number | null,
 ): string {
   const parts: string[] = [];
-  if (condition !== null) parts.push(storageConditionLabel(condition));
+  if (condition !== null) parts.push(describeStorageCondition(condition, otherText));
   if (temperatureC !== null) parts.push(`${temperatureC}°C`);
   return parts.length > 0 ? parts.join(" · ") : "Not set";
 }
@@ -153,7 +143,11 @@ export function checklistLines(checklist: ScreeningCaseChecklist): string[] {
   return [
     `Prepared: ${dateOrNotSet(checklist.preparedAt)}`,
     `Consume by: ${dateOrNotSet(checklist.consumeByAt)}`,
-    `Storage: ${storageText(checklist.storageCondition, checklist.storageTemperatureC)}`,
+    `Storage: ${storageText(
+      checklist.storageCondition,
+      checklist.storageOtherText,
+      checklist.storageTemperatureC,
+    )}`,
     `Packaging intact: ${yesNo(checklist.packagingIntact)}`,
     `Allergens confirmed: ${yesNo(checklist.allergensConfirmed)}`,
     `Not customer plate leftovers: ${yesNo(checklist.notCustomerPlateLeftovers)}`,

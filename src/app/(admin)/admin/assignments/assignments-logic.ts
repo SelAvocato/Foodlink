@@ -2,8 +2,12 @@ import { z } from "zod";
 import { formatDateTime, formatWindow } from "@/app/(donor)/donor/donate/review-logic";
 
 export const REQUEST_TIMEOUT_MS = 10_000;
-export const ACCEPTED_LIMIT = 50;
-export const VOLUNTEER_LIMIT = 100;
+export const ACCEPTED_PAGE_SIZE = 10;
+export const VOLUNTEER_PAGE_SIZE = 10;
+/** Wait this long after the last keystroke before asking the server. */
+export const VOLUNTEER_SEARCH_DEBOUNCE_MS = 300;
+/** A prefetched page is used only while it is younger than this. */
+export const VOLUNTEER_PREFETCH_TTL_MS = 60_000;
 
 const DASH = "—";
 
@@ -47,23 +51,41 @@ const acceptedItemSchema = z.object({
   pickupEnd: z.string(),
 });
 
-const acceptedResponseSchema = z.object({ donations: z.array(acceptedItemSchema) });
+const acceptedResponseSchema = z.object({
+  donations: z.array(acceptedItemSchema),
+  total: z.number().int().nonnegative(),
+  page: z.number().int().positive(),
+  pageSize: z.number().int().positive(),
+});
 
-/** The accepted-list answer as view rows, or null on any wrong shape. */
+/** One page of the accepted-donation list, with the page the server actually served. */
+export type AcceptedListPage = {
+  rows: AcceptedRowView[];
+  total: number;
+  page: number;
+  pageSize: number;
+};
+
+/** The accepted-list answer as one page, or null on any wrong shape. */
 export function parseAcceptedListResponse(
   body: unknown,
   timeZone?: string,
-): AcceptedRowView[] | null {
+): AcceptedListPage | null {
   const parsed = acceptedResponseSchema.safeParse(body);
   if (!parsed.success) return null;
-  return parsed.data.donations.map((item) => ({
-    donationId: item.donationId,
-    code: donationCode(item.donationId),
-    foodName: item.foodName,
-    portions: item.portions,
-    donorName: item.donorName,
-    pickupEnd: formatDateTime(item.pickupEnd, timeZone) ?? DASH,
-  }));
+  return {
+    rows: parsed.data.donations.map((item) => ({
+      donationId: item.donationId,
+      code: donationCode(item.donationId),
+      foodName: item.foodName,
+      portions: item.portions,
+      donorName: item.donorName,
+      pickupEnd: formatDateTime(item.pickupEnd, timeZone) ?? DASH,
+    })),
+    total: parsed.data.total,
+    page: parsed.data.page,
+    pageSize: parsed.data.pageSize,
+  };
 }
 
 /** One row of the active-volunteer list as the picker shows it. */
@@ -79,28 +101,60 @@ const volunteerSchema = z.object({
   availability: z.string().nullable(),
 });
 
-const volunteersResponseSchema = z.object({ volunteers: z.array(volunteerSchema) });
+const volunteersResponseSchema = z.object({
+  volunteers: z.array(volunteerSchema),
+  total: z.number().int().nonnegative(),
+  page: z.number().int().positive(),
+  pageSize: z.number().int().positive(),
+});
 
-/** The volunteer answer as rows, or null on any wrong shape. */
-export function parseVolunteersResponse(body: unknown): VolunteerView[] | null {
+/** One page of the active-volunteer list, with the page the server actually served. */
+export type VolunteersPage = {
+  volunteers: VolunteerView[];
+  total: number;
+  page: number;
+  pageSize: number;
+};
+
+/** The volunteer answer as one page, or null on any wrong shape. */
+export function parseVolunteersResponse(body: unknown): VolunteersPage | null {
   const parsed = volunteersResponseSchema.safeParse(body);
-  return parsed.success ? parsed.data.volunteers : null;
+  return parsed.success ? parsed.data : null;
+}
+
+/** How many pages exist, never less than one. */
+export function volunteerPageCount(
+  total: number,
+  pageSize: number = VOLUNTEER_PAGE_SIZE,
+): number {
+  if (!Number.isFinite(total) || !Number.isFinite(pageSize) || pageSize < 1) return 1;
+  return Math.max(1, Math.ceil(total / pageSize));
+}
+
+/** The page clamped to the pages that exist. */
+function clampPage(page: number, total: number, pageSize: number): number {
+  if (!Number.isFinite(page)) return 1;
+  return Math.min(Math.max(1, Math.trunc(page)), volunteerPageCount(total, pageSize));
+}
+
+/** "Showing 1–10 of 24", the same wording as the p32 queue. */
+export function pageSummary(input: {
+  page: number;
+  total: number;
+  pageSize?: number;
+}): string {
+  const size = input.pageSize ?? VOLUNTEER_PAGE_SIZE;
+  if (input.total <= 0) return "Showing 0–0 of 0";
+  const page = clampPage(input.page, input.total, size);
+  const first = (page - 1) * size + 1;
+  const last = Math.min(page * size, input.total);
+  return `Showing ${first}–${last} of ${input.total}`;
 }
 
 /** The static row line; "Active" alone when the account records no availability. */
 export function availabilityLine(availability: string | null): string {
   if (availability === null || availability.trim() === "") return "Active";
   return `Active · Availability: ${availability}`;
-}
-
-/** Browser-side name search over the loaded list: trimmed, case-insensitive. */
-export function filterVolunteers(
-  volunteers: readonly VolunteerView[],
-  search: string,
-): VolunteerView[] {
-  const query = search.trim().toLowerCase();
-  if (query === "") return [...volunteers];
-  return volunteers.filter((volunteer) => volunteer.fullName.toLowerCase().includes(query));
 }
 
 /**

@@ -1,17 +1,20 @@
 import type { SaveChecklistInput } from "@/contracts/donation-checklist";
-import { DonationStatus } from "@/contracts/enums";
-import type { StorageCondition } from "@/contracts/enums";
+import { DonationStatus, StorageCondition } from "@/contracts/enums";
 import { isConsumeByTooSoon } from "@/lib/min-shelf-life";
+import { cleanStorageOtherText } from "@/lib/storage-other-text";
+import { isSealedFoodCategory } from "@/lib/sealed-food";
 
 export type ChecklistViolation =
   | "CONSUME_BY_NOT_AFTER_PREPARED"
   | "CONSUME_BY_NOT_AFTER_PICKUP_END"
-  | "CONSUME_BY_TOO_SOON";
+  | "CONSUME_BY_TOO_SOON"
+  | "STORAGE_OTHER_TEXT_REQUIRED";
 
-/** The two food_categories flags that decide which answers this donation needs. */
+/** The two food_categories flags, plus the category code, decide which answers this donation needs. */
 export type ChecklistFlags = {
   requiresPreparedTime: boolean;
   requiresStorageInfo: boolean;
+  categoryCode: string;
 };
 
 export type ChecklistAnswers = {
@@ -19,6 +22,7 @@ export type ChecklistAnswers = {
   consumeByAt: Date | null;
   storageCondition: StorageCondition | null;
   storageTemperatureC: number | null;
+  storageOtherText: string | null;
   packagingIntact: boolean | null;
   allergensConfirmed: boolean | null;
   notCustomerPlateLeftovers: boolean | null;
@@ -47,6 +51,7 @@ export type ReadDonation = {
   pickupEnd: Date | null;
   requiresPreparedTime: boolean;
   requiresStorageInfo: boolean;
+  categoryCode: string;
 };
 
 export type StoredChecklist = ChecklistAnswers & {
@@ -78,17 +83,22 @@ const EDITABLE_STATUSES: readonly DonationStatus[] = [DonationStatus.DRAFT, Dona
 /**
  * Fields the category does not use are evaluated and stored as null, so an answer
  * the category never asks for (a prepared time on packaged food) cannot count
- * towards completeness.
+ * towards completeness. Sealed food keeps its storage answers even though its
+ * category has no storage flag: the storage condition rule is a team rule.
  */
 export function normalizeAnswers(
   category: ChecklistFlags,
   answers: Partial<ChecklistAnswers>,
 ): ChecklistAnswers {
+  const keepsStorage = category.requiresStorageInfo || isSealedFoodCategory(category.categoryCode);
+  const storageCondition = keepsStorage ? answers.storageCondition ?? null : null;
   return {
     preparedAt: category.requiresPreparedTime ? answers.preparedAt ?? null : null,
     consumeByAt: answers.consumeByAt ?? null,
-    storageCondition: category.requiresStorageInfo ? answers.storageCondition ?? null : null,
-    storageTemperatureC: category.requiresStorageInfo ? answers.storageTemperatureC ?? null : null,
+    storageCondition,
+    storageTemperatureC: keepsStorage ? answers.storageTemperatureC ?? null : null,
+    storageOtherText:
+      storageCondition === StorageCondition.OTHER ? cleanStorageOtherText(answers.storageOtherText) : null,
     packagingIntact: answers.packagingIntact ?? null,
     allergensConfirmed: answers.allergensConfirmed ?? null,
     notCustomerPlateLeftovers: answers.notCustomerPlateLeftovers ?? null,
@@ -100,14 +110,15 @@ export function normalizeAnswers(
  * constraints in db/baseline/001_schema.sql. Violations refuse the save; missing
  * only keeps completed_at null, so the donor can save progress.
  *
- * `shelfLife` is only passed by the save path: the read and posting paths keep
- * their previous behaviour until the rule is extended to them.
+ * `shelfLife` and `sealedStorage` are only passed by the save path: the read and
+ * posting paths keep their previous behaviour until the rules are extended to them.
  */
 export function evaluateChecklist(
   category: ChecklistFlags,
   answers: Partial<ChecklistAnswers>,
   pickupEnd: Date | null,
   shelfLife?: { categoryCode: string; now: Date },
+  sealedStorage?: boolean,
 ): ChecklistEvaluation {
   const normalised = normalizeAnswers(category, answers);
 
@@ -125,6 +136,10 @@ export function evaluateChecklist(
   if (shelfLife !== undefined && isConsumeByTooSoon(shelfLife.categoryCode, normalised.consumeByAt, shelfLife.now)) {
     violations.push("CONSUME_BY_TOO_SOON");
   }
+  // CHECK checklist_storage_other_text: OTHER needs a 1 to 120 character description.
+  if (normalised.storageCondition === StorageCondition.OTHER && normalised.storageOtherText === null) {
+    violations.push("STORAGE_OTHER_TEXT_REQUIRED");
+  }
 
   const missing: string[] = [];
   // CHECK checklist_confirmations_required: completed_at needs consume_by_at and
@@ -136,8 +151,15 @@ export function evaluateChecklist(
   // fn_assert_checklist_rules (lines 895-900): the category flags decide whether
   // prepared time and storage condition + temperature are required.
   if (category.requiresPreparedTime && normalised.preparedAt === null) missing.push("preparedAt");
-  if (category.requiresStorageInfo && normalised.storageCondition === null) missing.push("storageCondition");
+  // Sealed food needs the condition on save only (sealedStorage is a save-path argument).
+  if ((category.requiresStorageInfo || sealedStorage === true) && normalised.storageCondition === null) {
+    missing.push("storageCondition");
+  }
   if (category.requiresStorageInfo && normalised.storageTemperatureC === null) missing.push("storageTemperatureC");
+  // Named here too so the read and posting paths can tell the donor what to answer.
+  if (normalised.storageCondition === StorageCondition.OTHER && normalised.storageOtherText === null) {
+    missing.push("storageOtherText");
+  }
 
   return { violations, missing, complete: violations.length === 0 && missing.length === 0 };
 }
@@ -151,6 +173,7 @@ export type ChecklistView = {
   preparedAt: string | null;
   consumeByAt: string | null;
   storageCondition: StorageCondition | null;
+  storageOtherText: string | null;
   storageTemperatureC: number | null;
   packagingIntact: boolean | null;
   allergensConfirmed: boolean | null;
@@ -168,6 +191,7 @@ function toView(row: StoredChecklist): ChecklistView {
     preparedAt: row.preparedAt?.toISOString() ?? null,
     consumeByAt: row.consumeByAt?.toISOString() ?? null,
     storageCondition: row.storageCondition,
+    storageOtherText: row.storageOtherText,
     storageTemperatureC: row.storageTemperatureC,
     packagingIntact: row.packagingIntact,
     allergensConfirmed: row.allergensConfirmed,
@@ -201,12 +225,19 @@ export async function saveChecklist(
     const category: ChecklistFlags = {
       requiresPreparedTime: donation.requiresPreparedTime,
       requiresStorageInfo: donation.requiresStorageInfo,
+      categoryCode: donation.categoryCode,
     };
     const answers = normalizeAnswers(category, input);
-    const evaluation = evaluateChecklist(category, answers, donation.pickupEnd, {
-      categoryCode: donation.categoryCode,
-      now: (deps.now ?? (() => new Date()))(),
-    });
+    const evaluation = evaluateChecklist(
+      category,
+      answers,
+      donation.pickupEnd,
+      {
+        categoryCode: donation.categoryCode,
+        now: (deps.now ?? (() => new Date()))(),
+      },
+      isSealedFoodCategory(donation.categoryCode),
+    );
     const firstViolation = evaluation.violations[0];
     if (firstViolation !== undefined) return { ok: false, error: firstViolation };
 
@@ -236,6 +267,7 @@ export async function getChecklist(
   const category: ChecklistFlags = {
     requiresPreparedTime: donation.requiresPreparedTime,
     requiresStorageInfo: donation.requiresStorageInfo,
+    categoryCode: donation.categoryCode,
   };
   // No row yet: evaluate a blank checklist, so missing lists everything the category needs.
   const evaluation = evaluateChecklist(category, stored ?? {}, donation.pickupEnd);
