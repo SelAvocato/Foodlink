@@ -294,7 +294,7 @@ Before opening a PR: lint, typecheck, test and build must pass locally.
 
 - Beneficiary group labels and the allowed food categories for individual donors (confirm with the adviser and the beneficiary organization)
 - Whether pending accounts may log in with posting locked, or are blocked at login
-- Email provider (Resend needs a verified domain; plain SMTP is the fallback) and AI vision provider
+- Email provider: Resend is chosen but not built (it needs a verified domain, which the team does not have yet; plain SMTP is the fallback). AI vision provider: Claude Haiku 5.5 is chosen but not built, and its accuracy is not tested; the mock still passes every photo. Decision: Braylle.
 - Badge thresholds for achievements
 - ~~How to run the expiry job on the free Vercel plan~~ — decided Nov 10 (A9): a scheduled GitHub Actions workflow (`.github/workflows/expiry.yml`) calls a bearer-secret endpoint; every 15 minutes expires due donations, daily at 03:00 runs the cleanup procedure
 - Retention for cleanup (1 day for one-time codes, 90 days for read notifications, 1 day for rate limit counters) and whether Volunteers keep seeing the Donor's phone number after a donation closes
@@ -313,7 +313,8 @@ Before opening a PR: lint, typecheck, test and build must pass locally.
 - KNOWN LIMIT (login rate limit): everyone behind one IP shares the 3 attempts, so one person's failed logins can block a whole shared network for up to 15 minutes (worse than for signup); the fixed window lets up to 6 attempts through around a window boundary; a request with no IP header shares one key, so on a local dev server a few failures block every login; unknown usernames and pending, rejected or suspended accounts count too; counting only failed attempts is our reading of the spec line (it does not say what counts) and the OTP half waits for the OTP engine; a failed give-back over-counts by one (a racing give-back waits on a row lock instead; that was checked by hand with two psql sessions, and a real-database test in the test run fails when the lock is removed); counters are cleaned up after 1 day; not checked on Supabase, production or a phone; the IP comes from X-Forwarded-For, which rests on Vercel's documentation.
 
 ## 11. Next up
-1. Finish the backend sprint (3 to 16 Nov). Sprint demo on 16 Nov: one donation goes from DRAFT to CLOSED
-2. After the sprint, work through the next-sprint list in the Task Tracker (admin screening queue, real AI provider, notifications, incidents, audit log viewer, rate limiter)
-3. Auth pages and dashboards with shadcn/ui once the UI/UX designs arrive
-4. Open reassignment work: support reassignment for ASSIGNED donations and DELIVERED donations with an unfinished report, preserving assignment history
+1. Documentation revisions from the 27 Nov defense and the updated System Structure (Arwin)
+2. Real AI vision provider and email (see section 10)
+3. Not built yet: notifications screen, messaging, incident reports, audit log viewer, achievements screen, Where Your Food Went, Donate Again, password reset
+4. UI redesign and the panel's asks (GIS map tracking, AI chat bot, native mobile app): not scoped until the updated System Structure arrives
+5. Open reassignment work: support reassignment for ASSIGNED donations and DELIVERED donations with an unfinished report, preserving assignment history
