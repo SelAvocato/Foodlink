@@ -48,6 +48,7 @@ Before opening a PR: lint, typecheck, test and build must pass locally.
 - No CODEOWNERS and no "require branch up to date" rule (decided: too slow for 3 people)
 - Dependabot opens grouped weekly PRs for npm and GitHub Actions. Merge them only when CI is green
 - Open PRs in the GitHub web UI. The PR template fills in automatically
+- The notes row goes **inside the feature PR**, before merge. Never write it on a follow-up branch after the feature merged: the row gets stranded off `main` (the #187 scan-safety row was lost that way and had to be recovered)
 - Folder ownership and the UI conventions are in `CONTRIBUTING.md`
 
 ## 5. Domain rules (from the System Structure PDF)
