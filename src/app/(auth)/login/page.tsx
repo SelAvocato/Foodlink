@@ -3,15 +3,20 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
+import { fraunces } from "@/lib/fonts";
 import { roleHome } from "@/lib/role-home";
 import { PublicFooter } from "@/features/public/public-footer";
 import { PublicHeader } from "@/features/public/public-header";
 import { publicLinks } from "@/features/public/public-page-shell";
 import { AuthSplitLayout } from "@/features/auth/auth-split-layout";
-import { LoginForm, loginLinkClass } from "./login-form";
+import { HowADonationMoves } from "@/features/auth/how-a-donation-moves";
+import { LoginForm } from "./login-form";
+
+const registerLinkClass =
+  "inline-flex h-12 items-center justify-center rounded-xl border border-border bg-card px-4 text-base font-medium text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 
 export const metadata: Metadata = {
-  title: "Login - FoodLink",
+  title: "Log in - FoodLink",
   description: "Sign in to the FoodLink donor and volunteer portal.",
 };
 
@@ -22,7 +27,7 @@ export default async function LoginPage() {
   }
 
   return (
-    <div className="flex min-h-dvh flex-col bg-background">
+    <div className={`flex min-h-dvh flex-col bg-background ${fraunces.variable}`}>
       <PublicHeader
         links={[
           { label: "Home", href: publicLinks.home },
@@ -34,23 +39,26 @@ export default async function LoginPage() {
         signUpHref="/#join"
       />
       <AuthSplitLayout
-        heroTitle={["Welcome back to", "a shared purpose."]}
-        heroNote={["Donors and volunteers use this portal.", "Your account must be approved before login."]}
-        formTitle="Login to FoodLink"
-        formSubtitle="Use your registered email and password."
+        formTitle="Log in to FoodLink"
+        formSubtitle="Use the email and password you registered with."
+        aside={<HowADonationMoves />}
       >
         <LoginForm
           footer={
-            <p className="flex flex-wrap items-center gap-x-2 text-sm text-muted-foreground">
-              New here?{" "}
-              <Link href="/register/donor" className={loginLinkClass}>
-                Register as donor
-              </Link>
-              <span aria-hidden>/</span>
-              <Link href="/register/volunteer" className={loginLinkClass}>
-                Volunteer
-              </Link>
-            </p>
+            <div className="border-t border-border pt-6">
+              <p className="text-base font-medium text-foreground">New to FoodLink?</p>
+              <p className="mt-1 text-sm leading-5 text-muted-foreground">
+                New accounts are reviewed before they can log in.
+              </p>
+              <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                <Link href="/register/donor" className={registerLinkClass}>
+                  Register as a donor
+                </Link>
+                <Link href="/register/volunteer" className={registerLinkClass}>
+                  Register as a volunteer
+                </Link>
+              </div>
+            </div>
           }
         />
       </AuthSplitLayout>
