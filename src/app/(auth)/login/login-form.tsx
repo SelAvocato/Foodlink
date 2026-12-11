@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { getSession, signIn } from "next-auth/react";
-import { Eye, EyeOff } from "lucide-react";
+import { CircleAlert, Eye, EyeOff } from "lucide-react";
 import { loginSchema } from "@/contracts/auth";
 import { roleHome } from "@/lib/role-home";
 import { Button } from "@/components/ui/button";
@@ -16,9 +16,6 @@ import { accountStatusFromError } from "./login-status";
 
 const LOCKOUT_STORAGE_KEY = "fl-login-locked-until";
 const LOCKOUT_ERROR_PREFIX = "account_locked:";
-const loginLinkClass =
-  "inline-flex min-h-11 items-center rounded-lg text-sm font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
-
 type FieldErrors = { email?: string; password?: string };
 
 function firstIssue(issues: { path: PropertyKey[]; message: string }[], field: "email" | "password") {
@@ -129,7 +126,7 @@ export function LoginForm({ footer }: { footer?: React.ReactNode }) {
         router.replace(`/account-status?status=${accountStatus}`);
         return;
       }
-      setFormError("Invalid username or password");
+      setFormError("Email or password is incorrect. Check them and try again.");
       return;
     }
 
@@ -139,15 +136,15 @@ export function LoginForm({ footer }: { footer?: React.ReactNode }) {
   }
 
   return (
-    <form className="space-y-4" noValidate onSubmit={onSubmit}>
-      <FormField label="Email" error={fieldErrors.email}>
+    <form className="space-y-5" noValidate onSubmit={onSubmit}>
+      <FormField label="Email" size="lg" error={fieldErrors.email}>
         {(p) => (
-          <Input {...p} name="email" type="email" autoComplete="email" inputMode="email" placeholder="name@example.com" className="min-h-11" />
+          <Input {...p} name="email" type="email" autoComplete="email" inputMode="email" placeholder="name@example.com" size="lg" />
         )}
       </FormField>
 
       <FormField
-        label="Password"
+        label="Password" size="lg"
         error={fieldErrors.password}
         action={
           <Link
@@ -166,14 +163,14 @@ export function LoginForm({ footer }: { footer?: React.ReactNode }) {
               type={showPassword ? "text" : "password"}
               autoComplete="current-password"
               placeholder="Enter your password"
-              className="min-h-11 pr-12"
+              size="lg" className="pr-12"
             />
             <button
               type="button"
               onClick={() => setShowPassword((visible) => !visible)}
               aria-label={showPassword ? "Hide password" : "Show password"}
               aria-pressed={showPassword}
-              className="absolute inset-y-0 right-0 flex min-h-11 min-w-11 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="absolute inset-y-0 right-0 flex min-h-12 min-w-12 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               {showPassword ? <EyeOff className="size-6" aria-hidden /> : <Eye className="size-6" aria-hidden />}
             </button>
@@ -192,18 +189,17 @@ export function LoginForm({ footer }: { footer?: React.ReactNode }) {
       ) : lockoutExpired ? (
         <FeedbackBanner tone="success" title="You can try again now." />
       ) : formError ? (
-        <div role="alert" className="rounded-lg bg-error p-3 text-sm text-error-foreground">
-          {formError}
+        <div role="alert" className="flex items-start gap-3 rounded-xl bg-error p-3 text-sm leading-5 text-danger">
+          <CircleAlert className="mt-0.5 size-5 shrink-0" aria-hidden />
+          <p>{formError}</p>
         </div>
       ) : null}
 
-      <Button type="submit" className="min-h-11 w-full sm:w-auto sm:min-w-[140px]" disabled={submitting || lockedOut} aria-busy={submitting}>
-        {submitting ? "Signing in." : lockedOut ? "Locked" : "Login"}
+      <Button type="submit" size="lg" className="w-full" disabled={submitting || lockedOut} aria-busy={submitting}>
+        {submitting ? "Signing in…" : lockedOut ? "Locked" : "Log in"}
       </Button>
 
-      {footer ? <div className="pt-1">{footer}</div> : null}
+      {footer ? <div className="pt-3">{footer}</div> : null}
     </form>
   );
 }
-
-export { loginLinkClass };
