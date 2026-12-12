@@ -1,7 +1,18 @@
 import { describe, expect, it } from "vitest";
 import { DonationStatus } from "@/contracts/enums";
 import type { DonationListItemJson } from "@/app/(donor)/donor/donations/donations-logic";
-import { firstName, greetingFor, pickupStrip, profileFirstName } from "./overview-logic";
+import {
+  JOURNEY_LABELS,
+  JOURNEY_STATUSES,
+  firstName,
+  greetingFor,
+  journeyStep,
+  nextStepLine,
+  pickupStrip,
+  profileFirstName,
+  rowCountdown,
+} from "./overview-logic";
+import { statusLabel } from "../donations/donations-logic";
 
 function item(overrides: Partial<DonationListItemJson> = {}): DonationListItemJson {
   return {
@@ -174,5 +185,71 @@ describe("pickupStrip", () => {
 
   it("returns null for an unreadable now", () => {
     expect(pickupStrip([item()], new Date("not-a-date"))).toBeNull();
+  });
+});
+
+describe("journeyStep", () => {
+  it("numbers the five journey statuses from 0 to 4 in order", () => {
+    expect(journeyStep(DonationStatus.POSTED)).toBe(0);
+    expect(journeyStep(DonationStatus.ACCEPTED)).toBe(1);
+    expect(journeyStep(DonationStatus.ASSIGNED)).toBe(2);
+    expect(journeyStep(DonationStatus.PICKED_UP)).toBe(3);
+    expect(journeyStep(DonationStatus.DELIVERED)).toBe(4);
+  });
+
+  it("returns null for every other status and for unknown text", () => {
+    const others = Object.values(DonationStatus).filter((s) => !JOURNEY_STATUSES.includes(s));
+    expect(others.length).toBeGreaterThan(0);
+    for (const status of others) expect(journeyStep(status)).toBeNull();
+    expect(journeyStep("")).toBeNull();
+    expect(journeyStep("NOT_A_STATUS")).toBeNull();
+  });
+});
+
+describe("JOURNEY_LABELS", () => {
+  it("has one distinct label per journey status, taken from statusLabel", () => {
+    expect(JOURNEY_LABELS).toHaveLength(JOURNEY_STATUSES.length);
+    expect(JOURNEY_LABELS).toEqual(JOURNEY_STATUSES.map((s) => statusLabel(s)));
+    expect(new Set(JOURNEY_LABELS).size).toBe(JOURNEY_LABELS.length);
+    for (const label of JOURNEY_LABELS) expect(label.trim()).not.toBe("");
+  });
+});
+
+describe("nextStepLine", () => {
+  it("says what happens next for each journey status", () => {
+    expect(nextStepLine(DonationStatus.POSTED)).toBe("Waiting for the organization to accept.");
+    expect(nextStepLine(DonationStatus.ACCEPTED)).toBe("Waiting for a volunteer to be assigned.");
+    expect(nextStepLine(DonationStatus.ASSIGNED)).toBe("A volunteer will pick this up.");
+    expect(nextStepLine(DonationStatus.PICKED_UP)).toBe("On its way to the organization.");
+    expect(nextStepLine(DonationStatus.DELIVERED)).toBe("Waiting for the distribution report.");
+  });
+
+  it("returns null outside the journey", () => {
+    expect(nextStepLine(DonationStatus.DRAFT)).toBeNull();
+    expect(nextStepLine(DonationStatus.CLOSED)).toBeNull();
+    expect(nextStepLine("NOT_A_STATUS")).toBeNull();
+  });
+});
+
+describe("rowCountdown", () => {
+  it("counts down for POSTED, ACCEPTED and ASSIGNED", () => {
+    for (const status of [DonationStatus.POSTED, DonationStatus.ACCEPTED, DonationStatus.ASSIGNED]) {
+      expect(rowCountdown(item({ status }), NOW)).toBe("Ends in 2h 15m");
+    }
+  });
+
+  it("shows days and hours for a far pickup end", () => {
+    expect(rowCountdown(item({ pickupEnd: "2026-11-22T15:00:00.000Z" }), NOW)).toBe("Ends in 2d 3h");
+  });
+
+  it("returns null for PICKED_UP and DELIVERED even with a future end", () => {
+    expect(rowCountdown(item({ status: DonationStatus.PICKED_UP }), NOW)).toBeNull();
+    expect(rowCountdown(item({ status: DonationStatus.DELIVERED }), NOW)).toBeNull();
+  });
+
+  it("returns null when the end is missing, unreadable or already passed", () => {
+    expect(rowCountdown(item({ pickupEnd: null }), NOW)).toBeNull();
+    expect(rowCountdown(item({ pickupEnd: "not a date" }), NOW)).toBeNull();
+    expect(rowCountdown(item({ pickupEnd: "2026-11-20T11:59:00.000Z" }), NOW)).toBeNull();
   });
 });
