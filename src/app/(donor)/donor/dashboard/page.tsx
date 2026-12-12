@@ -1,5 +1,10 @@
+import { fraunces } from "@/lib/fonts";
 import { OverviewView } from "./overview-view";
 
 export default function DonorDashboardPage() {
-  return <OverviewView />;
+  return (
+    <div className={fraunces.variable}>
+      <OverviewView />
+    </div>
+  );
 }

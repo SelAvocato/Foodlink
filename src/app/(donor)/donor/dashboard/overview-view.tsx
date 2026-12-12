@@ -2,12 +2,8 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowRight, Plus } from "lucide-react";
+import { Clock } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { EmptyState } from "@/components/shared/empty-state";
-import { FeedbackBanner } from "@/components/shared/feedback-banner";
-import { PageHeader } from "@/components/shared/page-header";
-import { DataTableSkeleton } from "@/components/shared/table-skeleton";
 import {
   REQUEST_TIMEOUT_MS,
   buildListQuery,
@@ -17,7 +13,15 @@ import {
   type DonationListItemJson,
   type DonationListResponseJson,
 } from "../donations/donations-logic";
-import { greetingFor, pickupStrip, profileFirstName } from "./overview-logic";
+import {
+  JOURNEY_LABELS,
+  greetingFor,
+  journeyStep,
+  nextStepLine,
+  pickupStrip,
+  profileFirstName,
+  rowCountdown,
+} from "./overview-logic";
 
 const PAGE_SIZE = 5;
 const LIST_QUERY = buildListQuery({
@@ -27,19 +31,20 @@ const LIST_QUERY = buildListQuery({
   page: 1,
   pageSize: PAGE_SIZE,
 });
-const HEADERS = ["Donation", "Portions", "Pickup window", "Status", "Action"];
-const LOADING_VALUE = "—";
 const EMPTY_ACTIVE = emptyState("active", false);
-// Impact totals for this banner arrive with the Achievements feature; zeros until then.
-const IMPACT = { portions: 0, people: 0 };
+/** The clock is re-read this often so countdowns, the strip and the greeting stay true. */
+const TICK_MS = 60_000;
+
+const FOCUS = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
+const TEXT_LINK = `inline-flex min-h-11 items-center text-body font-medium text-primary underline-offset-4 hover:underline ${FOCUS}`;
+const TRY_AGAIN = `inline-flex h-12 shrink-0 items-center justify-center rounded-xl border border-danger px-5 text-body font-semibold hover:bg-danger/5 ${FOCUS}`;
 
 type Loaded = {
   /** null when the list request failed (network, timeout, status or wrong shape). */
   list: DonationListResponseJson | null;
   name: string | null;
-  /** Read once when the load finishes, so the strip does not tick. */
+  /** Read when the load finishes and again on every tick, never during render. */
   now: Date;
-  /** Also read once then, so no Date call happens in render. */
   hour: number;
 };
 
@@ -72,6 +77,10 @@ async function loadProfileName(): Promise<string | null> {
   }
 }
 
+function Bar({ className }: { className: string }) {
+  return <div aria-hidden className={`rounded-md bg-border motion-safe:animate-pulse ${className}`} />;
+}
+
 export function OverviewView() {
   const [state, setState] = useState<Loaded | null>(null);
   const [retry, setRetry] = useState(0);
@@ -80,7 +89,7 @@ export function OverviewView() {
     let active = true;
     void Promise.all([loadList(), loadProfileName()]).then(([list, name]) => {
       if (!active) return;
-      // The browser clock is read here, once, never during render.
+      // The browser clock is read here, never during render.
       const finishedAt = new Date();
       setState({ list, name, now: finishedAt, hour: finishedAt.getHours() });
     });
@@ -89,11 +98,23 @@ export function OverviewView() {
     };
   }, [retry]);
 
+  useEffect(() => {
+    const timer = setInterval(() => {
+      const tickedAt = new Date();
+      setState((previous) =>
+        previous === null ? previous : { ...previous, now: tickedAt, hour: tickedAt.getHours() },
+      );
+    }, TICK_MS);
+    return () => clearInterval(timer);
+  }, []);
+
   const loading = state === null;
   const list = state?.list ?? null;
   const failed = !loading && list === null;
+  const ready = !loading && !failed;
+  const now = state === null ? null : state.now;
   const items: DonationListItemJson[] = list?.items ?? [];
-  const rows = items.map((item) => mapRow(item));
+  const rows = items.map((item) => ({ item, row: mapRow(item) }));
   const strip = state === null || failed ? null : pickupStrip(items, state.now);
 
   const title =
@@ -103,216 +124,204 @@ export function OverviewView() {
         ? greetingFor(state.hour)
         : `${greetingFor(state.hour)}, ${state.name}`;
 
-  const counts = [
-    { label: "Active donations", value: list === null ? LOADING_VALUE : list.counts.active },
-    { label: "Saved draft", value: list === null ? LOADING_VALUE : list.counts.drafts },
-    { label: "Completed", value: list === null ? LOADING_VALUE : list.counts.completed },
-    { label: "Not completed", value: list === null ? LOADING_VALUE : list.counts.notCompleted },
-  ];
-
-  const [activeCount, draftCount, completedCount, notCompletedCount] = counts.map((c) => c.value);
-  const mobileTitle = state?.name ? `Hi, ${state.name}` : "Welcome";
+  const countItems: [string, number][] =
+    list === null
+      ? []
+      : [
+          ["Active donations", list.counts.active],
+          ["Saved draft", list.counts.drafts],
+          ["Completed", list.counts.completed],
+          ["Not completed", list.counts.notCompleted],
+        ];
 
   return (
-    <div>
-      <div className="hidden md:block">
-        <PageHeader
-          title={title}
-          description="Here’s the food you’re helping move today."
-          actions={
-            <Button asChild className="min-w-[210px] rounded-sm">
-              <Link href="/donor/donate">
-                <Plus aria-hidden className="size-4" />
-                Donate food
-              </Link>
-            </Button>
-          }
-        />
-      </div>
-
-      <div className="md:hidden">
-        <h1 className="mt-2 text-[30px] font-bold leading-9 text-foreground">{mobileTitle}</h1>
-        <p className="mt-[14px] text-sm text-muted-foreground">Donor workspace</p>
-        <Button asChild className="mt-[42px] h-[53px] w-full rounded-sm text-base font-semibold">
-          <Link href="/donor/donate">
-            <Plus aria-hidden className="size-4" />
-            Donate food
-          </Link>
+    <div className="max-w-5xl space-y-8">
+      <header className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+        <h1 className="font-display text-title text-foreground md:text-display">{title}</h1>
+        <Button asChild size="lg" className="rounded-xl px-6 font-semibold">
+          <Link href="/donor/donate">Donate food</Link>
         </Button>
-        {failed ? null : (
-          <section
-            aria-label="Donation summary"
-            className="mt-[34px] rounded-2xl bg-[#176448] px-[22px] pb-[22px] pt-[27px] text-white"
-          >
-            <h2 className="text-[24px] font-bold leading-8">
-              {completedCount} completed {completedCount === 1 ? "donation" : "donations"}
-            </h2>
-            <p className="mt-[25px] text-base text-white/90">
-              {IMPACT.portions} portions {"·"} {IMPACT.people} people served
-            </p>
-            <p className="mt-[25px] text-sm text-white/90">
-              {activeCount} active {"·"} {draftCount} {draftCount === 1 ? "draft" : "drafts"} {"·"}{" "}
-              {notCompletedCount} not completed
-            </p>
-          </section>
-        )}
-      </div>
-
-      {failed ? null : (
-        <section
-          aria-label="Donation counts"
-          className="mt-10 hidden grid-cols-1 gap-6 sm:grid-cols-2 md:grid lg:grid-cols-4"
-        >
-          {counts.map((c) => (
-            <div
-              key={c.label}
-              className="flex min-h-[133px] flex-col justify-between rounded-xl bg-card p-6"
-            >
-              <p className="text-body text-muted-foreground">{c.label}</p>
-              <p className="mb-1 text-display font-semibold text-foreground">{c.value}</p>
-            </div>
-          ))}
-        </section>
-      )}
-
-      <section
-        aria-label="Your impact"
-        className="mt-7 hidden min-h-[142px] flex-col justify-between gap-6 rounded-2xl bg-[#176448] p-7 text-white md:flex lg:flex-row lg:items-start"
-      >
-        <div>
-          <h2 className="text-2xl font-semibold">Small surplus. Meaningful impact.</h2>
-          <p className="mt-5 text-sm text-white/90">From your completed donations</p>
-        </div>
-        <p className="text-2xl font-semibold lg:mr-24 lg:mt-3">
-          {IMPACT.portions} portions
-          <span aria-hidden className="mx-5">
-            {"·"}
-          </span>
-          {IMPACT.people} people served
-        </p>
-      </section>
-
-      <div className="mt-[42px] flex items-center justify-between md:mt-11">
-        <h2 className="text-[24px] font-semibold text-foreground md:text-[22px]">Active donations</h2>
-        <Link
-          href="/donor/donations"
-          className="inline-flex min-h-11 items-center gap-1 text-sm font-semibold text-[#176448] lg:mr-[88px]"
-        >
-          View all
-          <ArrowRight aria-hidden className="size-4" />
-        </Link>
-      </div>
-
-      {loading ? (
-        <div className="mt-5">
-          <DataTableSkeleton columns={5} rows={5} label="Loading donations" />
-        </div>
-      ) : failed ? (
-        <div className="mt-5">
-          <FeedbackBanner
-            tone="error"
-            title="Could not load your donations"
-            action={{ label: "Try again", onClick: () => setRetry((value) => value + 1) }}
-          >
-            Check your connection and try again.
-          </FeedbackBanner>
-        </div>
-      ) : items.length === 0 ? (
-        <div className="mt-5">
-          <EmptyState
-            title={EMPTY_ACTIVE.title}
-            description={EMPTY_ACTIVE.description}
-            action={
-              <Link
-                href="/donor/donate"
-                className="inline-flex min-h-11 items-center gap-1 text-sm font-semibold text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              >
-                Donate food
-                <ArrowRight aria-hidden className="size-4" />
-              </Link>
-            }
-          />
-        </div>
-      ) : (
-        <>
-          <ul className="mt-4 space-y-4 md:hidden">
-            {rows.map((row) => (
-              <li key={row.id} className="rounded-2xl bg-card px-5 pb-5 pt-6">
-                <h3 className="text-[22px] font-semibold leading-7 text-foreground">{row.name}</h3>
-                <div className="mt-[21px] text-base leading-[22px] text-muted-foreground">
-                  <p>
-                    {row.status} {"·"} {row.portions} {row.portions === 1 ? "portion" : "portions"}
-                  </p>
-                  <p>{row.pickup}</p>
-                  {strip?.includes(` for ${row.code}.`) ? (
-                    <p>{strip.replace(` for ${row.code}`, "")}</p>
-                  ) : null}
-                </div>
-                {row.action ? (
-                  <Button
-                    asChild
-                    variant="outline"
-                    className="mt-[25px] h-[53px] w-full rounded-sm text-base font-semibold text-[#176448]"
-                  >
-                    <Link href={row.action.href}>View tracking</Link>
-                  </Button>
-                ) : null}
-              </li>
-            ))}
-          </ul>
-          <div className="mt-5 hidden overflow-x-auto rounded-2xl bg-card px-6 pb-10 md:block">
-            <table className="w-full min-w-[820px] table-fixed text-left text-sm">
-              <colgroup>
-                <col className="w-[32%]" />
-                <col className="w-[12%]" />
-                <col className="w-[24%]" />
-                <col className="w-[16%]" />
-                <col className="w-[16%]" />
-              </colgroup>
-              <thead>
-                <tr className="h-[53px] border-b border-border text-muted-foreground">
-                  {HEADERS.map((h) => (
-                    <th key={h} scope="col" className="pr-4 font-medium">
-                      {h}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((row) => (
-                  <tr key={row.id} className="h-[69px] border-b border-border">
-                    <td className="pr-4 font-medium text-foreground">
-                      {row.code} {"·"} {row.name}
-                    </td>
-                    <td className="pr-4 text-muted-foreground">{row.portions}</td>
-                    <td className="pr-4 text-muted-foreground">{row.pickup}</td>
-                    <td className="pr-4 text-muted-foreground">{row.status}</td>
-                    <td>
-                      {row.action ? (
-                        <Link
-                          href={row.action.href}
-                          className="inline-flex min-h-11 items-center gap-1 text-muted-foreground hover:text-foreground"
-                        >
-                          View tracking
-                          <ArrowRight aria-hidden className="size-4" />
-                        </Link>
-                      ) : null}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </>
-      )}
+      </header>
 
       {strip !== null ? (
         <p
           role="status"
-          className="mt-10 hidden rounded-xl bg-[#FFF4DE] px-5 py-[22px] text-sm text-[#885B16] md:block"
+          className="flex items-start gap-3 rounded-xl bg-warning px-4 py-3 text-body-lg font-medium text-warning-foreground"
         >
+          <Clock aria-hidden className="mt-0.5 size-5 shrink-0" />
           {strip}
         </p>
+      ) : null}
+
+      {loading ? <Bar className="h-24 rounded-xl" /> : null}
+      {ready ? (
+        <section aria-label="Donation counts">
+          <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-xl bg-primary/20 md:grid-cols-4">
+            {countItems.map(([label, value]) => (
+              <div key={label} className="flex flex-col-reverse gap-0.5 bg-success px-5 py-4">
+                <dt className="text-body font-medium text-foreground">{label}</dt>
+                <dd className="font-display text-display font-semibold text-primary lining-nums">{value}</dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+      ) : null}
+
+      {failed ? (
+        <div
+          role="alert"
+          className="flex flex-col gap-3 rounded-xl border border-danger bg-card px-5 py-4 text-danger sm:flex-row sm:items-center sm:justify-between"
+        >
+          <div>
+            <p className="text-body-lg font-semibold">Could not load your donations</p>
+            <p className="text-body">Check your connection and try again.</p>
+          </div>
+          <button
+            type="button"
+            className={TRY_AGAIN}
+            onClick={() => {
+              setState(null);
+              setRetry((value) => value + 1);
+            }}
+          >
+            Try again
+          </button>
+        </div>
+      ) : (
+        <section aria-labelledby="active-heading" className="space-y-3">
+          <div className="flex items-baseline justify-between gap-4">
+            <h2 id="active-heading" className="text-heading font-semibold text-foreground">
+              Active donations
+            </h2>
+            <Link href="/donor/donations" className={TEXT_LINK}>
+              View all
+            </Link>
+          </div>
+
+          {loading ? (
+            <div className="space-y-3 rounded-xl border bg-card p-5">
+              <p role="status" className="sr-only">
+                Loading your donations
+              </p>
+              <Bar className="h-5" />
+              <Bar className="h-5" />
+              <Bar className="h-5" />
+            </div>
+          ) : rows.length === 0 ? (
+            <div className="space-y-4 rounded-xl border bg-card px-5 py-8">
+              <div>
+                <p className="font-semibold text-foreground">{EMPTY_ACTIVE.title}</p>
+                <p className="mt-1 text-body text-muted-foreground">{EMPTY_ACTIVE.description}</p>
+              </div>
+              <Button
+                asChild
+                variant="outline"
+                size="lg"
+                className="rounded-xl border-primary px-6 font-semibold text-primary hover:bg-success"
+              >
+                <Link href="/donor/donate">Donate food</Link>
+              </Button>
+            </div>
+          ) : (
+            <ul className="divide-y overflow-hidden rounded-xl border bg-card">
+              {rows.map(({ item, row }) => {
+                const step = journeyStep(item.status);
+                const countdown = now === null ? null : rowCountdown(item, now);
+                const next = nextStepLine(item.status);
+                return (
+                  <li key={row.id} className="px-5 py-5 md:px-6">
+                    <div className="flex flex-col gap-1 md:flex-row md:items-baseline md:justify-between md:gap-6">
+                      <div>
+                        <p className="text-body-lg font-semibold text-foreground">{row.name}</p>
+                        <p className="text-body text-muted-foreground">
+                          {row.code}, {row.portions} {row.portions === 1 ? "portion" : "portions"}
+                        </p>
+                      </div>
+                      <div className="text-body md:text-right">
+                        {countdown !== null ? <p className="font-semibold text-foreground">{countdown}</p> : null}
+                        <p>
+                          <span className="text-muted-foreground">Pickup window: </span>
+                          <span className="font-medium text-foreground">{row.pickup}</span>
+                        </p>
+                      </div>
+                    </div>
+
+                    {step === null ? (
+                      <p className="mt-2 text-body font-semibold text-foreground">{row.status}</p>
+                    ) : (
+                      <>
+                        <p className="sr-only">
+                          Step {step + 1} of {JOURNEY_LABELS.length}: {JOURNEY_LABELS[step]}
+                        </p>
+                        <div aria-hidden className="mt-4 grid grid-cols-5 gap-1.5">
+                          {JOURNEY_LABELS.map((label, index) => (
+                            <div
+                              key={label}
+                              className={`h-2 rounded-full ${index <= step ? "bg-primary" : "bg-border"}`}
+                            />
+                          ))}
+                        </div>
+                        <div aria-hidden className="mt-2 hidden grid-cols-5 gap-1.5 text-body md:grid">
+                          {JOURNEY_LABELS.map((label, index) => (
+                            <span
+                              key={label}
+                              className={index === step ? "font-semibold text-foreground" : "text-muted-foreground"}
+                            >
+                              {label}
+                            </span>
+                          ))}
+                        </div>
+                        <p aria-hidden className="mt-2 text-body font-semibold text-foreground md:hidden">
+                          Step {step + 1} of {JOURNEY_LABELS.length}: {JOURNEY_LABELS[step]}
+                        </p>
+                      </>
+                    )}
+
+                    <div className="mt-2 flex flex-col gap-1 md:flex-row md:items-center md:justify-between md:gap-6">
+                      <p className="text-body text-muted-foreground">{next}</p>
+                      {row.action ? (
+                        <Link href={row.action.href} className={TEXT_LINK}>
+                          View tracking
+                        </Link>
+                      ) : null}
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </section>
+      )}
+
+      {ready && list !== null ? (
+        <section aria-labelledby="impact-heading" className="rounded-xl bg-primary p-6 text-primary-foreground md:p-8">
+          <h2 id="impact-heading" className="text-body font-medium">
+            Your impact
+          </h2>
+          <dl className="mt-4 grid gap-6 sm:grid-cols-3">
+            <div className="flex flex-col-reverse gap-1 border-t border-primary-foreground/30 pt-4">
+              <dt className="text-body">Donations completed</dt>
+              <dd className="font-display text-display font-semibold lining-nums">{list.counts.completed}</dd>
+            </div>
+            <div className="flex flex-col-reverse gap-1 border-t border-primary-foreground/30 pt-4">
+              <dt className="text-body">Portions donated</dt>
+              <dd className="font-display text-display font-semibold">
+                <span aria-hidden>–</span>
+                <span className="sr-only">Not available yet</span>
+              </dd>
+            </div>
+            <div className="flex flex-col-reverse gap-1 border-t border-primary-foreground/30 pt-4">
+              <dt className="text-body">People served</dt>
+              <dd className="font-display text-display font-semibold">
+                <span aria-hidden>–</span>
+                <span className="sr-only">Not available yet</span>
+              </dd>
+            </div>
+          </dl>
+          <p className="mt-5 max-w-xl text-body">
+            Portions donated and people served appear here once the Achievements page is ready.
+          </p>
+        </section>
       ) : null}
     </div>
   );
