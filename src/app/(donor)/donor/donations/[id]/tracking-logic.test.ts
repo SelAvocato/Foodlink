@@ -283,6 +283,7 @@ describe("buildJourney", () => {
   it("ignores REASSIGNED entries", () => {
     const onlyReassigned = journey(
       makeReport({
+        status: "ACCEPTED",
         timeline: [entry("ASSIGNED", "2026-11-04T00:30:00.000Z", "REASSIGNED")],
       }),
       UTC,
@@ -803,5 +804,30 @@ describe("foodSafetyLines", () => {
       UTC,
     );
     expect(lines.some((line) => line.startsWith("Packaging"))).toBe(false);
+  });
+});
+
+describe("buildJourney with missing history", () => {
+  const none: DonorDonationPhotos = { pickup: null, handover: null, distribution: [] };
+
+  function doneSteps(status: string): boolean[] {
+    const report = makeReport({ timeline: [] });
+    report.donation.status = status;
+    return buildJourney(report, none, UTC).slice(0, 5).map((step) => step.done);
+  }
+
+  it("ticks every step a closed donation has passed, without a time", () => {
+    const report = makeReport({ timeline: [] });
+    report.donation.status = "CLOSED";
+    expect(doneSteps("CLOSED")).toEqual([true, true, true, true, true]);
+    expect(buildJourney(report, none, UTC)[3].detail).toBe("");
+  });
+
+  it("ticks only up to the current status", () => {
+    expect(doneSteps("ASSIGNED")).toEqual([true, true, true, false, false]);
+  });
+
+  it("invents nothing for an ended donation", () => {
+    expect(doneSteps("CANCELLED")).toEqual([false, false, false, false, false]);
   });
 });

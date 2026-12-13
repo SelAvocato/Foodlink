@@ -108,8 +108,5 @@ export function statusNote(status: string, reason: string | null, went: WhereFoo
   if (status === "DELIVERED") {
     return `${went.distributed} of ${went.donated} ${plural(went.donated, "portion", "portions")} distributed so far.`;
   }
-  if (status === "CLOSED") {
-    return `${went.peopleServed} ${plural(went.peopleServed, "person", "people")} served.`;
-  }
   return null;
 }

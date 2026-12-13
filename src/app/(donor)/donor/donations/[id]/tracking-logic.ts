@@ -182,9 +182,18 @@ function withImages(images: TimelineImage[]): { images?: TimelineImage[] } {
   return images.length === 0 ? {} : { images };
 }
 
+/** True when the current status is this journey step or past it, even with no record. */
+function reachedBy(status: string, step: DonationStatus): boolean {
+  const reached =
+    status === DonationStatus.CLOSED
+      ? JOURNEY.length - 1
+      : JOURNEY.findIndex((item) => item.status === status);
+  return JOURNEY.findIndex((item) => item.status === step) <= reached;
+}
+
 /**
  * The six-step journey, plus one final step for an exit or an expired donation.
- * A step is done only when the matching TRANSITION entry exists; the earliest one
+ * A step is done when its TRANSITION entry exists or the status is past it; the earliest
  * supplies the time. Distributed is done when distribution entries exist. Photos
  * are attached only to the done Picked up and Delivered steps.
  */
@@ -197,7 +206,9 @@ export function buildJourney(
   const steps: TimelineStep[] = [];
 
   for (const step of JOURNEY) {
-    const transition = findTransition(report.timeline, step.status);
+    const transition =
+      findTransition(report.timeline, step.status) ??
+      (reachedBy(report.donation.status, step.status) ? { at: null } : null);
     if (transition === null) {
       const detail =
         step.status === DonationStatus.PICKED_UP

@@ -79,7 +79,7 @@ describe("tracking summary", () => {
     const went = parseWhereFoodWent(report());
     expect(statusNote("DECLINED", " Too late to collect ", went)).toBe("Reason: Too late to collect");
     expect(statusNote("DELIVERED", null, went)).toBe("25 of 40 portions distributed so far.");
-    expect(statusNote("CLOSED", null, went)).toBe("30 people served.");
+    expect(statusNote("CLOSED", null, went)).toBeNull();
     expect(statusNote("POSTED", null, went)).toBeNull();
     expect(statusNote("CLOSED", null, null)).toBeNull();
   });
