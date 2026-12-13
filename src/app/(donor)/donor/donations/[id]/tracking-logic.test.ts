@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { DonationStatus } from "@/contracts/enums";
 import type { DonorDonationPhotos } from "@/contracts/donor-donation-detail";
 import {
+  distributionImages,
   buildJourney,
   foodSafetyLines,
   parseTrackingResponse,
@@ -223,9 +224,9 @@ describe("buildJourney", () => {
       "Pending",
       "Pending",
       "Pending",
-      "Pending · Pickup photo and timestamp appear here",
-      "Pending · Handover photo and timestamp appear here",
-      "Pending · Live distribution entries appear here",
+      "Pending. Pickup photo and time appear here.",
+      "Pending. Handover photo and time appear here.",
+      "Pending",
     ]);
   });
 
@@ -249,12 +250,12 @@ describe("buildJourney", () => {
     );
     expect(steps.map((step) => step.done)).toEqual([true, true, true, true, true, true]);
     expect(steps.map((step) => step.detail)).toEqual([
-      "4 Nov 2026, 1:00 AM · Safety checklist confirmed",
-      "4 Nov 2026, 2:00 AM · Organization accepted",
-      "4 Nov 2026, 3:00 AM · Ana will collect your food",
+      "4 Nov 2026, 1:00 AM\nSafety checklist confirmed",
+      "4 Nov 2026, 2:00 AM\nOrganization accepted",
+      "4 Nov 2026, 3:00 AM\nAna will collect your food",
       "4 Nov 2026, 4:00 AM",
       "4 Nov 2026, 5:00 AM",
-      "1 entry · 24 of 24 portions distributed",
+      "1 entry\n24 of 24 portions distributed",
     ]);
   });
 
@@ -343,7 +344,7 @@ describe("buildJourney", () => {
     );
     expect(many[5]).toEqual({
       title: "Distributed",
-      detail: "2 entries · 20 of 24 portions distributed",
+      detail: "2 entries\n20 of 24 portions distributed",
       done: true,
     });
 
@@ -351,7 +352,7 @@ describe("buildJourney", () => {
       makeReport({ entries: [{}], portionsDistributed: 1, portionsDonated: 1 }),
       UTC,
     );
-    expect(single[5].detail).toBe("1 entry · 1 of 1 portion distributed");
+    expect(single[5].detail).toBe("1 entry\n1 of 1 portion distributed");
   });
 
   it("appends one final step for every exit state", () => {
@@ -377,7 +378,7 @@ describe("buildJourney", () => {
       expect(steps.every((step) => step.done)).toBe(true);
       expect(steps[1]).toEqual({
         title: label,
-        detail: "4 Nov 2026, 6:00 AM · No longer safe to collect",
+        detail: "4 Nov 2026, 6:00 AM\nNo longer safe to collect",
         done: true,
       });
     }
@@ -426,7 +427,7 @@ describe("buildJourney", () => {
     expect(withClosedAt).toHaveLength(1);
     expect(withClosedAt[0]).toEqual({
       title: "Expired",
-      detail: "4 Nov 2026, 7:30 AM · Pickup window passed",
+      detail: "4 Nov 2026, 7:30 AM\nPickup window passed",
       done: true,
     });
 
@@ -456,7 +457,7 @@ describe("buildJourney", () => {
     expect(steps).toHaveLength(1);
     expect(steps[0]).toEqual({
       title: "Expired",
-      detail: "4 Nov 2026, 8:00 AM · Pickup window closed",
+      detail: "4 Nov 2026, 8:00 AM\nPickup window closed",
       done: true,
     });
     expect(steps.filter((step) => step.title === "Expired")).toHaveLength(1);
@@ -495,7 +496,8 @@ describe("buildJourney", () => {
 
     expect(steps[3].images).toEqual([{ src: photos.pickup, label: "Pickup photo" }]);
     expect(steps[4].images).toEqual([{ src: photos.handover, label: "Handover photo" }]);
-    expect(steps[5].images).toEqual([
+    expect(steps[5]).not.toHaveProperty("images");
+    expect(distributionImages(photos)).toEqual([
       { src: photos.distribution[0], label: "Distribution photo 1" },
       { src: photos.distribution[1], label: "Distribution photo 2" },
     ]);
@@ -523,7 +525,7 @@ describe("buildJourney", () => {
     // Picked up is done, Delivered is still pending, Distributed is done.
     expect(steps[3].images).toEqual([{ src: photos.pickup, label: "Pickup photo" }]);
     expect(steps[4]).not.toHaveProperty("images");
-    expect(steps[5].images).toEqual([{ src: photos.distribution[0], label: "Distribution photo 1" }]);
+    expect(steps[5]).not.toHaveProperty("images");
   });
 
   it("attaches only the photos that exist, leaving the other done steps unchanged", () => {
@@ -704,10 +706,10 @@ describe("foodSafetyLines", () => {
       UTC,
     );
     expect(lines).toEqual([
-      "24 portions · Bakery",
+      "24 portions, Bakery",
       "Prepared: 4 Nov 2026, 1:00 AM",
       "Consume by: 4 Nov 2026, 10:00 AM",
-      "Storage: Hot-held · 63°C",
+      "Storage: Hot-held, 63°C",
       "Allergens: Milk, Peanuts",
       "Packaging clean and sealed",
     ]);
@@ -726,7 +728,7 @@ describe("foodSafetyLines", () => {
       }),
       UTC,
     );
-    expect(lines).toContain("Storage: VACUUM_SEALED · 20°C");
+    expect(lines).toContain("Storage: VACUUM_SEALED, 20°C");
   });
 
   it("adds the typed description to Other", () => {
@@ -775,7 +777,7 @@ describe("foodSafetyLines", () => {
       makeReport({ portions: 1, checklist: null, allergens: null }),
       UTC,
     );
-    expect(lines).toEqual(["1 portion · Bakery", "Allergens: None declared"]);
+    expect(lines).toEqual(["1 portion, Bakery", "Allergens: None declared"]);
   });
 
   it("omits the summary when portions and category are both null", () => {
