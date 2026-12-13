@@ -1,137 +1,228 @@
 import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { Breadcrumb, type Crumb } from "@/components/shared/breadcrumb";
-import { PageHeader } from "@/components/shared/page-header";
-import { SectionCard } from "@/components/shared/section-card";
-import { Timeline, type TimelineStep } from "@/components/shared/timeline";
+import {
+  PhotoThumbnails,
+  Timeline,
+  type TimelineImage,
+  type TimelineStep,
+} from "@/components/shared/timeline";
 import type { Tone } from "@/components/shared/tones";
+import type { WhereFoodWent } from "./tracking-summary-logic";
 
-const ACTION_BUTTON = "w-[14.5rem] rounded-sm";
-const UNAVAILABLE = "Not available yet";
-// Figma p13 colours (read from the PNG); the tone tokens have no blue.
-const ASSIGNED_BADGE = "rounded-sm! bg-[#edf2f6]! text-[#31425c]!";
-const COUNTDOWN_CHIP = "rounded-sm! bg-[#fff4e0]! text-[#69460e]!";
+const PANEL = "rounded-xl border bg-card p-5 md:p-6";
+const HEADING = "font-display text-heading";
+
+type FoodCard = {
+  mode: "ready" | "waiting" | "hidden";
+  went: WhereFoodWent | null;
+  photos: TimelineImage[];
+};
 
 /** The tracking screen with every value already formatted for display. */
 export type TrackingViewProps = {
   title: string;
   crumbs: Crumb[];
+  meta: string;
   statusLabel: string;
   statusTone: Tone;
+  ended: boolean;
+  headline: string;
+  note: string | null;
+  pickupEndText: string | null;
   journey: TimelineStep[];
-  pickup: {
-    windowText: string | null;
-    address: string | null;
-    countdown: string | null;
-  };
-  volunteerLines: string[];
+  pickup: { windowText: string | null; address: string | null; countdown: string | null };
+  volunteerLines: string[] | null;
   foodLines: string[];
-  actions: { showQr: boolean; canCancel: boolean; cancelUnavailableNote: boolean };
+  food: FoodCard;
+  actions: { showQr: boolean; canCancel: boolean; cancelUnavailableNote: boolean; donateAgain: boolean };
   onShowQr?: () => void;
   onCancel?: () => void;
 };
 
+function counted(value: number, one: string, many: string): string {
+  return `${value} ${value === 1 ? one : many}`;
+}
+
 export function TrackingView(props: TrackingViewProps) {
+  const { actions, food, pickup } = props;
   return (
-    <main className="min-h-screen bg-(--fl-canvas) text-(--fl-ink)">
-      <div className="mx-auto flex max-w-6xl flex-col gap-6 px-4 py-8 md:px-6">
-        <div className="flex flex-col gap-3">
-          <PageHeader
-            title={props.title}
-            actions={
-              <StatusBadge
-                tone={props.statusTone}
-                className={props.statusLabel === "Assigned" ? ASSIGNED_BADGE : undefined}
-              >
-                {props.statusLabel}
-              </StatusBadge>
-            }
-          />
+    <main className="min-h-screen bg-background text-foreground">
+      <div className="mx-auto flex max-w-5xl flex-col gap-6 px-4 py-8 md:px-6">
+        <header>
           <Breadcrumb items={props.crumbs} />
-        </div>
+          <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
+            <h1 className="font-display text-display">{props.title}</h1>
+            <StatusBadge tone={props.statusTone} className={props.ended ? "text-danger" : undefined}>
+              {props.statusLabel}
+            </StatusBadge>
+          </div>
+          <p className="mt-1 text-body-lg">{props.meta}</p>
+        </header>
 
-        <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_28rem] lg:items-start">
-          <div className="flex flex-col gap-4">
-            <SectionCard title="Donation journey" className="p-8!">
-              <Timeline steps={props.journey} />
-            </SectionCard>
+        <section
+          className={`flex flex-col gap-4 rounded-2xl border p-5 md:flex-row md:items-center md:justify-between md:p-6 ${props.ended ? "border-danger bg-card" : "bg-success"}`}
+        >
+          <div>
+            <h2 className="font-display text-title">{props.headline}</h2>
+            {actions.showQr ? (
+              props.pickupEndText !== null ? (
+                <p className="mt-2 text-body-lg">
+                  Pickup window {pickup.countdown === null ? "ended" : "ends"} {props.pickupEndText}. <strong>{pickup.countdown}</strong>
+                </p>
+              ) : null
+            ) : props.note !== null ? (
+              <p className="mt-2 text-body-lg">{props.note}</p>
+            ) : null}
+          </div>
+          {actions.showQr ? (
+            <Button
+              size="lg"
+              className="rounded-xl px-6 font-semibold"
+              disabled={props.onShowQr === undefined}
+              onClick={props.onShowQr}
+            >
+              Show QR label
+            </Button>
+          ) : null}
+        </section>
 
-            <div className="flex flex-col gap-3">
-              <div className="flex flex-wrap items-center gap-3">
-                {props.actions.showQr ? (
-                  <Button
-                    size="lg"
-                    className={ACTION_BUTTON}
-                    disabled={props.onShowQr === undefined}
-                    title={props.onShowQr === undefined ? UNAVAILABLE : undefined}
-                    onClick={props.onShowQr}
-                  >
-                    Show QR label
-                  </Button>
-                ) : null}
+        <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start">
+          <div className="flex flex-col gap-6">
+            {food.mode === "ready" ? <FoodWent food={food} /> : null}
+            <section className={PANEL}>
+              <h2 className={HEADING}>Donation journey</h2>
+              <div className="mt-4">
+                <Timeline steps={props.journey} />
+              </div>
+            </section>
+            {food.mode === "waiting" ? <FoodWent food={food} /> : null}
+          </div>
+
+          <aside className="flex flex-col gap-4">
+            <div className="divide-y rounded-xl border bg-card">
+              <section className="p-5">
+                <h2 className={HEADING}>Pickup details</h2>
+                {pickup.windowText !== null ? <p className="mt-2 text-body">{pickup.windowText}</p> : null}
+                {pickup.address !== null ? <p className="text-body">{pickup.address}</p> : null}
+              </section>
+              {props.volunteerLines !== null ? (
+                <section className="p-5">
+                  <h2 className={HEADING}>Your volunteer</h2>
+                  {props.volunteerLines.map((line, index) => (
+                    <p key={index} className="mt-1 text-body">{line}</p>
+                  ))}
+                </section>
+              ) : null}
+              <section className="p-5">
+                <h2 className={HEADING}>Food and safety</h2>
+                <ul className="mt-2 space-y-1 text-body">
+                  {props.foodLines.map((line, index) => (
+                    <li key={index}>{line}</li>
+                  ))}
+                </ul>
+              </section>
+            </div>
+
+            <div className="flex flex-col gap-2">
+              {actions.canCancel ? (
                 <Button
                   variant="outline"
                   size="lg"
-                  className={ACTION_BUTTON}
-                  disabled
-                  title={UNAVAILABLE}
+                  className="rounded-xl"
+                  disabled={props.onCancel === undefined}
+                  onClick={props.onCancel}
                 >
-                  Message organization
+                  Cancel donation
                 </Button>
-                <Button
-                  variant="link"
-                  className="text-error-foreground"
-                  disabled
-                  title={UNAVAILABLE}
-                >
-                  Report an incident
+              ) : null}
+              {actions.donateAgain ? (
+                <Button variant="outline" size="lg" className="rounded-xl" disabled>
+                  Donate again
                 </Button>
-                {props.actions.canCancel ? (
-                  <Button
-                    variant="outline"
-                    size="lg"
-                    className={ACTION_BUTTON}
-                    disabled={props.onCancel === undefined}
-                    title={props.onCancel === undefined ? UNAVAILABLE : undefined}
-                    onClick={props.onCancel}
-                  >
-                    Cancel donation
-                  </Button>
-                ) : null}
-              </div>
-              {props.actions.cancelUnavailableNote ? (
-                <p className="text-sm text-muted-foreground">
+              ) : null}
+              <Button variant="outline" size="lg" className="rounded-xl" disabled>
+                Message organization
+              </Button>
+              <Button variant="outline" size="lg" className="rounded-xl" disabled>
+                Report an incident
+              </Button>
+              {actions.cancelUnavailableNote ? (
+                <p className="text-body text-muted-foreground">
                   Cancellation is unavailable after a volunteer is assigned.
                 </p>
               ) : null}
             </div>
-          </div>
-
-          <div className="flex flex-col gap-6">
-            <SectionCard title="Pickup details" className="p-8!">
-              {props.pickup.windowText !== null ? <p>{props.pickup.windowText}</p> : null}
-              {props.pickup.address !== null ? <p>{props.pickup.address}</p> : null}
-              {props.pickup.countdown !== null ? (
-                <p className="mt-3">
-                  <StatusBadge tone="warning" className={COUNTDOWN_CHIP}>
-                    {props.pickup.countdown}
-                  </StatusBadge>
-                </p>
-              ) : null}
-              <h3 className="mt-4 text-base font-semibold text-foreground">Your volunteer</h3>
-              {props.volunteerLines.map((line, index) => (
-                <p key={index}>{line}</p>
-              ))}
-            </SectionCard>
-
-            <SectionCard title="Food & safety" className="p-8!">
-              {props.foodLines.map((line, index) => (
-                <p key={index}>{line}</p>
-              ))}
-            </SectionCard>
-          </div>
+          </aside>
         </div>
       </div>
     </main>
+  );
+}
+
+function FoodWent({ food }: { food: FoodCard }) {
+  return (
+    <section className={PANEL}>
+      <h2 className={HEADING}>Where your food went</h2>
+      {food.mode === "waiting" ? (
+        <p className="mt-2 text-body-lg text-muted-foreground">
+          Distribution details appear here after your food is delivered.
+        </p>
+      ) : food.went === null ? (
+        <p className="mt-2 text-body-lg text-danger">
+          Distribution details could not be loaded. Reload the page to try again.
+        </p>
+      ) : (
+        <FoodDetails went={food.went} photos={food.photos} />
+      )}
+    </section>
+  );
+}
+
+function FoodDetails({ went, photos }: { went: WhereFoodWent; photos: TimelineImage[] }) {
+  const parts = [
+    { label: "distributed", value: went.distributed, color: "bg-primary" },
+    { label: "unusable", value: went.unusable, color: "bg-danger" },
+    { label: "not yet recorded", value: went.remaining, color: "bg-border" },
+  ];
+  return (
+    <>
+      <div aria-hidden className="mt-4 flex h-4 overflow-hidden rounded-full bg-border">
+        {parts.map((part) => (
+          <span
+            key={part.label}
+            className={part.color}
+            style={{ width: `${went.donated > 0 ? (part.value / went.donated) * 100 : 0}%` }}
+          />
+        ))}
+      </div>
+      <ul className="mt-3 flex flex-wrap gap-x-6 gap-y-2">
+        {parts.map((part) => (
+          <li key={part.label} className="flex items-center gap-2">
+            <span aria-hidden className={`size-3 rounded-full ${part.color}`} />
+            <span className={HEADING}>{part.value}</span>
+            <span className="text-body">{part.label}</span>
+          </li>
+        ))}
+      </ul>
+      <p className="mt-4 text-body-lg">{counted(went.peopleServed, "person", "people")} served</p>
+      {went.entries.length > 0 ? (
+        <ul className="mt-3 divide-y border-y">
+          {went.entries.map((entry, index) => (
+            <li key={index} className="py-3">
+              <p className="text-body-lg font-semibold">{entry.place}</p>
+              <p className="text-body">{entry.group}, {entry.date}</p>
+              <p className="text-body text-muted-foreground">
+                {counted(entry.portions, "portion", "portions")} for {counted(entry.people, "person", "people")}
+              </p>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {went.unusableLines.map((line, index) => (
+        <p key={index} className="mt-3 text-body">{line}</p>
+      ))}
+      {photos.length > 0 ? <PhotoThumbnails images={photos} /> : null}
+    </>
   );
 }

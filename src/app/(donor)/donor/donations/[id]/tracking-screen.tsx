@@ -2,12 +2,11 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { PostedView } from "@/app/(donor)/donor/donate/posted-view";
-import { formatWindow } from "@/app/(donor)/donor/donate/review-logic";
+import { formatDateTime, formatWindow } from "@/app/(donor)/donor/donate/review-logic";
 import { REQUEST_TIMEOUT_MS, statusLabel } from "@/app/(donor)/donor/donations/donations-logic";
 import { Breadcrumb, type Crumb } from "@/components/shared/breadcrumb";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { FeedbackBanner } from "@/components/shared/feedback-banner";
-import { PageHeader } from "@/components/shared/page-header";
 import { Skeleton } from "@/components/shared/skeleton";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import {
@@ -23,6 +22,7 @@ import {
 } from "./tracking-screen-logic";
 import {
   buildJourney,
+  distributionImages,
   foodSafetyLines,
   parseTrackingResponse,
   pickupCountdown,
@@ -32,6 +32,7 @@ import {
   volunteerText,
   type TrackingResponse,
 } from "./tracking-logic";
+import { foodCardMode, parseWhereFoodWent, statusNote, trackingHeadline } from "./tracking-summary-logic";
 import { TrackingView } from "./tracking-view";
 
 const TIME_ZONE = "Asia/Manila";
@@ -244,35 +245,37 @@ export function TrackingScreen({ id }: { id: string }) {
     const report = decision.report;
     const photos = decision.photos;
     const now = new Date(nowMs); // Ticks every 30 s; the countdown turns null once the window ends.
+    const status = report.donation.status;
+    const title = report.donation.food_name ?? "Donation";
     const portions = report.donation.portions ?? 0;
-    const category = report.donation.category ?? "";
-    const crumbs: Crumb[] = [
-      LIST_CRUMB,
-      {
-        label: [
-          shortCode(id),
-          `${portions} ${portions === 1 ? "portion" : "portions"}`,
-          category,
-        ]
-          .filter((part) => part !== "")
-          .join(" · "),
-      },
-    ];
+    const meta = [
+      `${portions} ${portions === 1 ? "portion" : "portions"}`,
+      report.donation.category ?? "",
+      shortCode(id),
+    ]
+      .filter((part) => part !== "")
+      .join(", ");
+    const mode = foodCardMode(status);
+    const ended = mode === "hidden";
+    const went = mode === "ready" ? parseWhereFoodWent(report) : null;
+    const pickupEnd = pickup?.pickup_end ?? null;
     content = (
       <TrackingView
-        title={report.donation.food_name ?? "Donation"}
-        crumbs={crumbs}
-        statusLabel={statusLabel(report.donation.status)}
-        statusTone={statusTone(report.donation.status)}
+        title={title}
+        crumbs={[LIST_CRUMB, { label: title }]}
+        meta={meta}
+        statusLabel={statusLabel(status)}
+        statusTone={statusTone(status)}
+        ended={ended}
+        headline={trackingHeadline(status)}
+        note={statusNote(status, report.exit?.reason ?? null, went)}
+        pickupEndText={pickupEnd === null ? null : formatDateTime(pickupEnd, TIME_ZONE)}
         journey={buildJourney(report, photos, TIME_ZONE)}
-        pickup={{
-          windowText,
-          address,
-          countdown: pickupCountdown(pickup?.pickup_end ?? null, now),
-        }}
-        volunteerLines={volunteerText(report.volunteer)}
+        pickup={{ windowText, address, countdown: pickupCountdown(pickupEnd, now) }}
+        volunteerLines={ended && report.volunteer === null ? null : volunteerText(report.volunteer)}
         foodLines={foodSafetyLines(report, TIME_ZONE)}
-        actions={trackingActions(report.donation.status)}
+        food={{ mode, went, photos: distributionImages(photos) }}
+        actions={{ ...trackingActions(status), donateAgain: ended || status === "CLOSED" }}
         onShowQr={handleShowQr}
         onCancel={handleOpenCancel}
       />
@@ -321,13 +324,13 @@ export function TrackingScreen({ id }: { id: string }) {
   );
 }
 
-/** The p13 shell for loading and failure states: header, the one crumb, then the body. */
+/** The shell for loading and failure states: title, the one crumb, then the body. */
 function PendingShell({ children }: { children: ReactNode }) {
   return (
-    <main className="min-h-screen bg-(--fl-canvas) text-(--fl-ink)">
-      <div className="mx-auto flex max-w-6xl flex-col gap-6 px-4 py-8 md:px-6">
+    <main className="min-h-screen bg-background text-foreground">
+      <div className="mx-auto flex max-w-5xl flex-col gap-6 px-4 py-8 md:px-6">
         <div className="flex flex-col gap-3">
-          <PageHeader title="Donation" />
+          <h1 className="font-display text-display">Donation</h1>
           <Breadcrumb items={[LIST_CRUMB]} />
         </div>
         {children}
@@ -341,7 +344,7 @@ function TrackingSkeleton() {
   return (
     <div role="status" aria-busy="true" className="flex flex-col gap-6">
       <span className="sr-only">Loading donation…</span>
-      <div aria-hidden className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_28rem] lg:items-start">
+      <div aria-hidden className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start">
         <Skeleton className="h-72 w-full" />
         <div className="flex flex-col gap-6">
           <Skeleton className="h-56 w-full" />
