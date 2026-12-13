@@ -126,7 +126,7 @@ function findTransition(
   return found;
 }
 
-/** "<time> · <suffix>", dropping whichever part is missing. */
+/** The time, then the suffix on its own line, dropping whichever part is missing. */
 function detailWithTime(
   at: string | null | undefined,
   timeZone: string | undefined,
@@ -134,7 +134,7 @@ function detailWithTime(
 ): string {
   const time = at === null || at === undefined ? null : formatDateTime(at, timeZone);
   if (time === null) return suffix ?? "";
-  return suffix === null || suffix === undefined ? time : `${time} · ${suffix}`;
+  return suffix === null || suffix === undefined ? time : `${time}\n${suffix}`;
 }
 
 const JOURNEY: { title: string; status: DonationStatus }[] = [
@@ -145,9 +145,9 @@ const JOURNEY: { title: string; status: DonationStatus }[] = [
   { title: "Delivered", status: DonationStatus.DELIVERED },
 ];
 
-const PENDING_PICKUP = "Pending · Pickup photo and timestamp appear here";
-const PENDING_HANDOVER = "Pending · Handover photo and timestamp appear here";
-const PENDING_DISTRIBUTION = "Pending · Live distribution entries appear here";
+const PENDING_PICKUP = "Pending. Pickup photo and time appear here.";
+const PENDING_HANDOVER = "Pending. Handover photo and time appear here.";
+const PENDING_DISTRIBUTION = "Pending";
 
 function distributedDetail(report: TrackingReport): string {
   const count = report.distribution.entries?.length ?? 0;
@@ -155,7 +155,7 @@ function distributedDetail(report: TrackingReport): string {
   const donated = report.impact.portions_donated ?? 0;
   const entryWord = count === 1 ? "entry" : "entries";
   const portionWord = donated === 1 ? "portion" : "portions";
-  return `${count} ${entryWord} · ${distributed} of ${donated} ${portionWord} distributed`;
+  return `${count} ${entryWord}\n${distributed} of ${donated} ${portionWord} distributed`;
 }
 
 /** Photos shown under a done step, keyed by the step's status. Pending steps get none. */
@@ -170,7 +170,7 @@ function imagesForStep(status: DonationStatus, photos: DonorDonationPhotos): Tim
 }
 
 /** Distribution photos numbered by their position in the signed list. */
-function distributionImages(photos: DonorDonationPhotos): TimelineImage[] {
+export function distributionImages(photos: DonorDonationPhotos): TimelineImage[] {
   return photos.distribution.map((src, index) => ({
     src,
     label: `Distribution photo ${index + 1}`,
@@ -182,11 +182,20 @@ function withImages(images: TimelineImage[]): { images?: TimelineImage[] } {
   return images.length === 0 ? {} : { images };
 }
 
+/** True when the current status is this journey step or past it, even with no record. */
+function reachedBy(status: string, step: DonationStatus): boolean {
+  const reached =
+    status === DonationStatus.CLOSED
+      ? JOURNEY.length - 1
+      : JOURNEY.findIndex((item) => item.status === status);
+  return JOURNEY.findIndex((item) => item.status === step) <= reached;
+}
+
 /**
  * The six-step journey, plus one final step for an exit or an expired donation.
- * A step is done only when the matching TRANSITION entry exists; the earliest one
+ * A step is done when its TRANSITION entry exists or the status is past it; the earliest
  * supplies the time. Distributed is done when distribution entries exist. Photos
- * are attached only to the done Picked up, Delivered and Distributed steps.
+ * are attached only to the done Picked up and Delivered steps.
  */
 export function buildJourney(
   report: TrackingReport,
@@ -197,7 +206,9 @@ export function buildJourney(
   const steps: TimelineStep[] = [];
 
   for (const step of JOURNEY) {
-    const transition = findTransition(report.timeline, step.status);
+    const transition =
+      findTransition(report.timeline, step.status) ??
+      (reachedBy(report.donation.status, step.status) ? { at: null } : null);
     if (transition === null) {
       const detail =
         step.status === DonationStatus.PICKED_UP
@@ -233,7 +244,6 @@ export function buildJourney(
           title: "Distributed",
           detail: distributedDetail(report),
           done: true,
-          ...withImages(distributionImages(photos)),
         }
       : { title: "Distributed", detail: PENDING_DISTRIBUTION, done: false },
   );
@@ -353,7 +363,7 @@ export function foodSafetyLines(report: TrackingReport, timeZone?: string): stri
     summary.push(`${portions} ${portions === 1 ? "portion" : "portions"}`);
   }
   if (category !== "") summary.push(category);
-  if (summary.length > 0) lines.push(summary.join(" · "));
+  if (summary.length > 0) lines.push(summary.join(", "));
 
   const checklist = report.safety_checklist;
   if (checklist !== null) {
@@ -374,7 +384,7 @@ export function foodSafetyLines(report: TrackingReport, timeZone?: string): stri
       lines.push(
         temperature === null
           ? `Storage: ${condition}`
-          : `Storage: ${condition} · ${temperature}°C`,
+          : `Storage: ${condition}, ${temperature}°C`,
       );
     }
   }
