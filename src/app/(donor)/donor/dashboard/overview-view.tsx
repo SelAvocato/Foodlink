@@ -18,9 +18,11 @@ import {
   greetingFor,
   journeyStep,
   nextStepLine,
+  parseImpactTotals,
   pickupStrip,
   profileFirstName,
   rowCountdown,
+  type ImpactTotals,
 } from "./overview-logic";
 
 const PAGE_SIZE = 5;
@@ -77,13 +79,41 @@ async function loadProfileName(): Promise<string | null> {
   }
 }
 
+/** The portions and people totals, or null on any failure: the impact slots never fail the page. */
+async function loadImpact(): Promise<ImpactTotals | null> {
+  try {
+    const response = await fetch("/api/donor/achievements", {
+      cache: "no-store",
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    });
+    if (!response.ok) return null;
+    return parseImpactTotals((await response.json()) as unknown);
+  } catch {
+    return null;
+  }
+}
+
 function Bar({ className }: { className: string }) {
   return <div aria-hidden className={`rounded-md bg-border motion-safe:animate-pulse ${className}`} />;
+}
+
+/** One impact number: the real value, or a dash that says why there is no number. */
+function ImpactNumber({ value, loading }: { value: number | null; loading: boolean }) {
+  if (value !== null) return <>{value.toLocaleString("en-US")}</>;
+  return (
+    <>
+      <span aria-hidden>–</span>
+      <span className="sr-only">{loading ? "Loading" : "Not available right now"}</span>
+    </>
+  );
 }
 
 export function OverviewView() {
   const [state, setState] = useState<Loaded | null>(null);
   const [retry, setRetry] = useState(0);
+  // The impact totals load on their own and are tagged with the retry they belong to,
+  // so a slow or failed answer never delays the page and a retry shows loading again.
+  const [impactResult, setImpactResult] = useState<{ key: number; totals: ImpactTotals | null } | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -92,6 +122,16 @@ export function OverviewView() {
       // The browser clock is read here, never during render.
       const finishedAt = new Date();
       setState({ list, name, now: finishedAt, hour: finishedAt.getHours() });
+    });
+    return () => {
+      active = false;
+    };
+  }, [retry]);
+
+  useEffect(() => {
+    let active = true;
+    void loadImpact().then((totals) => {
+      if (active) setImpactResult({ key: retry, totals });
     });
     return () => {
       active = false;
@@ -112,6 +152,9 @@ export function OverviewView() {
   const list = state?.list ?? null;
   const failed = !loading && list === null;
   const ready = !loading && !failed;
+  const impactLoading = impactResult === null || impactResult.key !== retry;
+  const impact = impactLoading ? null : impactResult.totals;
+  const impactFailed = !impactLoading && impact === null;
   const now = state === null ? null : state.now;
   const items: DonationListItemJson[] = list?.items ?? [];
   const rows = items.map((item) => ({ item, row: mapRow(item) }));
@@ -305,22 +348,22 @@ export function OverviewView() {
             </div>
             <div className="flex flex-col-reverse gap-1 border-t border-primary-foreground/30 pt-4">
               <dt className="text-body">Portions donated</dt>
-              <dd className="font-display text-display font-semibold">
-                <span aria-hidden>–</span>
-                <span className="sr-only">Not available yet</span>
+              <dd className="font-display text-display font-semibold lining-nums">
+                <ImpactNumber value={impact === null ? null : impact.portionsDonated} loading={impactLoading} />
               </dd>
             </div>
             <div className="flex flex-col-reverse gap-1 border-t border-primary-foreground/30 pt-4">
               <dt className="text-body">People served</dt>
-              <dd className="font-display text-display font-semibold">
-                <span aria-hidden>–</span>
-                <span className="sr-only">Not available yet</span>
+              <dd className="font-display text-display font-semibold lining-nums">
+                <ImpactNumber value={impact === null ? null : impact.peopleServed} loading={impactLoading} />
               </dd>
             </div>
           </dl>
-          <p className="mt-5 max-w-xl text-body">
-            Portions donated and people served appear here once the Achievements page is ready.
-          </p>
+          {impactFailed ? (
+            <p className="mt-5 max-w-xl text-body">
+              Portions donated and people served could not be loaded. Reload the page to try again.
+            </p>
+          ) : null}
         </section>
       ) : null}
     </div>

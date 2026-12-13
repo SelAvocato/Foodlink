@@ -8,6 +8,7 @@ import {
   greetingFor,
   journeyStep,
   nextStepLine,
+  parseImpactTotals,
   pickupStrip,
   profileFirstName,
   rowCountdown,
@@ -251,5 +252,44 @@ describe("rowCountdown", () => {
     expect(rowCountdown(item({ pickupEnd: null }), NOW)).toBeNull();
     expect(rowCountdown(item({ pickupEnd: "not a date" }), NOW)).toBeNull();
     expect(rowCountdown(item({ pickupEnd: "2026-11-20T11:59:00.000Z" }), NOW)).toBeNull();
+  });
+});
+
+describe("parseImpactTotals", () => {
+  const body = {
+    totals: { donationsCompleted: 3, portionsDonated: 120, peopleServed: 85 },
+    earned: [],
+    inProgress: [],
+  };
+
+  it("reads the portions and people totals from the achievements answer", () => {
+    expect(parseImpactTotals(body)).toEqual({ portionsDonated: 120, peopleServed: 85 });
+  });
+
+  it("keeps a real zero as zero", () => {
+    const zeros = { ...body, totals: { donationsCompleted: 0, portionsDonated: 0, peopleServed: 0 } };
+    expect(parseImpactTotals(zeros)).toEqual({ portionsDonated: 0, peopleServed: 0 });
+  });
+
+  it("returns null when a total is missing", () => {
+    expect(parseImpactTotals({ totals: { portionsDonated: 120 } })).toBeNull();
+    expect(parseImpactTotals({ totals: { peopleServed: 85 } })).toBeNull();
+    expect(parseImpactTotals({ earned: [] })).toBeNull();
+  });
+
+  it("returns null for a negative or fractional total", () => {
+    expect(parseImpactTotals({ totals: { portionsDonated: -1, peopleServed: 85 } })).toBeNull();
+    expect(parseImpactTotals({ totals: { portionsDonated: 120, peopleServed: 8.5 } })).toBeNull();
+  });
+
+  it("returns null when a total is not a number", () => {
+    expect(parseImpactTotals({ totals: { portionsDonated: "120", peopleServed: 85 } })).toBeNull();
+    expect(parseImpactTotals({ totals: { portionsDonated: null, peopleServed: 85 } })).toBeNull();
+  });
+
+  it("returns null for an error body or anything that is not an object", () => {
+    expect(parseImpactTotals({ error: { code: "INTERNAL_ERROR" } })).toBeNull();
+    expect(parseImpactTotals(null)).toBeNull();
+    expect(parseImpactTotals("totals")).toBeNull();
   });
 });

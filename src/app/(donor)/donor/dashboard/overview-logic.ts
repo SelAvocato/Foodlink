@@ -118,3 +118,27 @@ export function rowCountdown(item: DonationListItemJson, now: Date): string | nu
   if (!STRIP_STATUSES.includes(item.status)) return null;
   return pickupCountdown(item.pickupEnd, now);
 }
+
+const impactBodySchema = z.looseObject({
+  totals: z.looseObject({
+    portionsDonated: z.number().int().nonnegative(),
+    peopleServed: z.number().int().nonnegative(),
+  }),
+});
+
+export type ImpactTotals = {
+  portionsDonated: number;
+  peopleServed: number;
+};
+
+/**
+ * The portions and people totals from a GET /api/donor/achievements body. null for a
+ * failed or unexpected shape (missing, negative or non-whole numbers), so the slots
+ * show dashes instead of a wrong number.
+ */
+export function parseImpactTotals(body: unknown): ImpactTotals | null {
+  const parsed = impactBodySchema.safeParse(body);
+  if (!parsed.success) return null;
+  const { portionsDonated, peopleServed } = parsed.data.totals;
+  return { portionsDonated, peopleServed };
+}
