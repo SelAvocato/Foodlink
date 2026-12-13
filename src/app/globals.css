@@ -6,7 +6,7 @@
 
 /*
   FoodLink foundations (p1):
-  - Primitive palette: #176448 #182D27 #63746D #F5F7F5 #EAF4EE #FFF4DE #FCEDEB
+  - Primitive palette: #176448 #182D27 #63746D #F5F7F5 #EAF4EE #FFF4DE #FCEDEB #B3261E
   - Semantic aliases bound to the shadcn variable names; keep primitives above
     derivations (color-mix) so the relationship stays visible.
   - Type scale (Inter): display 30/40, heading 20/28, body 14/20, caption 12/18
@@ -95,6 +95,7 @@
   --fl-warning: #fff4de;
   --fl-error: #fcedeb;
   --fl-card: #ffffff;
+  --fl-danger: #b3261e;
 
   /* Semantic aliases */
   --background: var(--fl-canvas);
@@ -104,7 +105,7 @@
   --popover: var(--fl-card);
   --popover-foreground: var(--fl-ink);
   --primary: var(--fl-primary);
-  --primary-foreground: #ffffff;
+  --primary-foreground: var(--fl-card);
   --secondary: color-mix(in oklab, var(--fl-canvas), var(--fl-ink) 5%);
   --secondary-foreground: var(--fl-ink);
   --muted: color-mix(in oklab, var(--fl-canvas), var(--fl-ink) 5%);
@@ -126,8 +127,8 @@
   --error-foreground: color-mix(in oklab, var(--fl-error), var(--fl-primary) 68%);
 
   /* Strong status and control colors for size lg components. Light values only; dark mode is unused. */
-  --danger: #b3261e;
-  --input-strong: #7f8c86;
+  --danger: var(--fl-danger);
+  --input-strong: color-mix(in oklab, var(--fl-canvas), var(--fl-ink) 50%);
 
   /* Radius: 8 / 12 / 16 */
   --radius-sm: 8px;
@@ -144,7 +145,7 @@
   --sidebar: var(--fl-card);
   --sidebar-foreground: var(--fl-ink);
   --sidebar-primary: var(--fl-primary);
-  --sidebar-primary-foreground: #ffffff;
+  --sidebar-primary-foreground: var(--fl-card);
   --sidebar-accent: color-mix(in oklab, var(--fl-canvas), var(--fl-primary) 8%);
   --sidebar-accent-foreground: var(--fl-ink);
   --sidebar-border: color-mix(in oklab, var(--fl-canvas), var(--fl-ink) 14%);
