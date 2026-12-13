@@ -1,13 +1,13 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import Link from "next/link";
 import { PostedView } from "@/app/(donor)/donor/donate/posted-view";
 import { formatDateTime, formatWindow } from "@/app/(donor)/donor/donate/review-logic";
 import { REQUEST_TIMEOUT_MS, statusLabel } from "@/app/(donor)/donor/donations/donations-logic";
 import { Breadcrumb, type Crumb } from "@/components/shared/breadcrumb";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
-import { FeedbackBanner } from "@/components/shared/feedback-banner";
-import { Skeleton } from "@/components/shared/skeleton";
+import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import {
   CANCEL_FAILURE_MESSAGE,
@@ -220,25 +220,29 @@ export function TrackingScreen({ id }: { id: string }) {
   } else if (decision.kind === "not-found") {
     content = (
       <PendingShell>
-        <FeedbackBanner
-          tone="error"
+        <ProblemBox
           title="Donation not found"
-          action={{ label: "Back to My donations", href: "/donor/donations" }}
-        >
-          We could not find this donation. It may have been removed.
-        </FeedbackBanner>
+          message="We could not find this donation. It may have been removed."
+          action={
+            <Button asChild variant="outline" size="lg" className="rounded-xl">
+              <Link href="/donor/donations">Back to My donations</Link>
+            </Button>
+          }
+        />
       </PendingShell>
     );
   } else if (decision.kind === "error") {
     content = (
       <PendingShell>
-        <FeedbackBanner
-          tone="error"
+        <ProblemBox
           title="Could not load this donation"
-          action={{ label: "Try again", onClick: handleRetry }}
-        >
-          Check your connection and try again.
-        </FeedbackBanner>
+          message="Check your connection and try again."
+          action={
+            <Button variant="outline" size="lg" className="rounded-xl" onClick={handleRetry}>
+              Try again
+            </Button>
+          }
+        />
       </PendingShell>
     );
   } else {
@@ -339,16 +343,29 @@ function PendingShell({ children }: { children: ReactNode }) {
   );
 }
 
-/** Loading placeholder shaped like the p13 two-column body. */
+/** What went wrong, what to do, and one button. */
+function ProblemBox({ title, message, action }: { title: string; message: string; action: ReactNode }) {
+  return (
+    <div role="alert" className="flex flex-col items-start gap-3 rounded-xl border border-danger bg-card p-5 md:p-6">
+      <h2 className="font-display text-heading text-danger">{title}</h2>
+      <p className="text-body-lg">{message}</p>
+      {action}
+    </div>
+  );
+}
+
+/** Loading placeholder shaped like the page: the status panel, then two columns. */
 function TrackingSkeleton() {
+  const block = "animate-pulse rounded-xl bg-border motion-reduce:animate-none";
   return (
     <div role="status" aria-busy="true" className="flex flex-col gap-6">
       <span className="sr-only">Loading donation…</span>
+      <div aria-hidden className={`h-28 ${block}`} />
       <div aria-hidden className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start">
-        <Skeleton className="h-72 w-full" />
-        <div className="flex flex-col gap-6">
-          <Skeleton className="h-56 w-full" />
-          <Skeleton className="h-40 w-full" />
+        <div className={`h-72 ${block}`} />
+        <div className="flex flex-col gap-4">
+          <div className={`h-56 ${block}`} />
+          <div className={`h-40 ${block}`} />
         </div>
       </div>
     </div>
