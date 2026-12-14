@@ -15,7 +15,7 @@ export function PageSkeleton({
   children: React.ReactNode;
 }) {
   return (
-    <div role="status" aria-busy="true" className={cn("flex flex-col gap-6", className)}>
+    <div role="status" className={cn("flex flex-col gap-6", className)}>
       <span className="sr-only">{label}…</span>
       {children}
     </div>
