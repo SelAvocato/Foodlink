@@ -2,39 +2,71 @@ import { Check } from "lucide-react";
 
 const STEPS = ["Photo", "Safety checklist", "Donation details", "Review & submit"];
 
+/** Where the donor is in the four steps. The same currentStep prop as before. */
 export function WizardProgress({ currentStep }: { currentStep: 1 | 2 | 3 | 4 }) {
   return (
-    <ol className="grid grid-cols-2 gap-4 rounded-2xl bg-(--fl-card) p-5 sm:grid-cols-4">
-      {STEPS.map((label, index) => {
-        const step = index + 1;
-        const active = step === currentStep;
-        const completed = step < currentStep;
-        return (
-          <li
-            key={label}
-            className="flex items-center gap-3"
-            aria-current={active ? "step" : undefined}
-          >
+    <div>
+      {/* Below 768 px: a short summary. Screen readers get the full list below instead. */}
+      <div aria-hidden="true" className="md:hidden">
+        <p className="text-body text-muted-foreground">
+          Step {currentStep} of {STEPS.length}
+        </p>
+        <p className="mt-0.5 font-display text-heading font-semibold">
+          {STEPS[currentStep - 1]}
+        </p>
+        <div className="mt-3 flex gap-1.5">
+          {STEPS.map((label, index) => (
             <span
-              className={`flex size-9 shrink-0 items-center justify-center rounded-full text-sm font-semibold ${
-                active
-                  ? "bg-(--fl-primary) text-white"
-                  : "bg-(--fl-success) text-(--fl-primary)"
+              key={label}
+              className={`h-1.5 flex-1 rounded-full ${
+                index < currentStep ? "bg-primary" : "bg-border"
               }`}
-            >
-              {completed ? <Check aria-hidden="true" className="size-4" /> : step}
-            </span>
-            <span
-              className={`text-sm ${
-                active ? "font-semibold text-(--fl-primary)" : "text-(--fl-ink)"
-              }`}
-            >
-              {label}
-              {completed ? <span className="sr-only"> (completed)</span> : null}
-            </span>
-          </li>
-        );
-      })}
-    </ol>
+            />
+          ))}
+        </div>
+      </div>
+
+      <div className="sr-only md:not-sr-only">
+        <ol className="isolate grid grid-cols-4">
+          {STEPS.map((label, index) => {
+            const step = index + 1;
+            const active = step === currentStep;
+            const completed = step < currentStep;
+            const last = step === STEPS.length;
+            let circle = "border-2 border-input-strong bg-card text-muted-foreground";
+            if (completed) circle = "bg-primary text-primary-foreground";
+            if (active) circle = "bg-primary text-primary-foreground ring-4 ring-primary/20";
+            let text = "text-muted-foreground";
+            if (completed) text = "font-medium";
+            if (active) text = "font-semibold";
+            return (
+              <li
+                key={label}
+                aria-current={active ? "step" : undefined}
+                className="relative flex flex-col items-center gap-2 px-2 text-center"
+              >
+                {last ? null : (
+                  <span
+                    aria-hidden="true"
+                    className={`absolute top-4.5 left-1/2 h-px w-full ${
+                      completed ? "bg-primary" : "bg-border"
+                    }`}
+                  />
+                )}
+                <span
+                  className={`relative z-10 flex size-9 items-center justify-center rounded-full text-body font-semibold ${circle}`}
+                >
+                  {completed ? <Check aria-hidden="true" className="size-4" /> : step}
+                </span>
+                <span className={`text-body text-balance ${text}`}>
+                  {label}
+                  {completed ? <span className="sr-only"> (completed)</span> : null}
+                </span>
+              </li>
+            );
+          })}
+        </ol>
+      </div>
+    </div>
   );
 }

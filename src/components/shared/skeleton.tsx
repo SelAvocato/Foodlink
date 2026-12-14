@@ -1,7 +1,25 @@
 import { cn } from "@/lib/utils";
 
 export function Skeleton({ className }: { className?: string }) {
-  return <div aria-hidden className={cn("animate-pulse rounded-lg bg-muted/30", className)} />;
+  return <div aria-hidden className={cn("animate-pulse rounded-lg bg-muted/30 motion-reduce:animate-none", className)} />;
+}
+
+/** Page-shaped loading placeholder: compose it from Skeleton blocks. Announces itself once. */
+export function PageSkeleton({
+  label = "Loading",
+  className,
+  children,
+}: {
+  label?: string;
+  className?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <div role="status" aria-busy="true" className={cn("flex flex-col gap-6", className)}>
+      <span className="sr-only">{label}…</span>
+      {children}
+    </div>
+  );
 }
 
 /** Table-shaped loading placeholder. Announces itself to assistive tech once. */

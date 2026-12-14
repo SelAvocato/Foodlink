@@ -1,6 +1,7 @@
 export * from "./tones";
 export * from "./feedback-banner";
 export * from "./empty-state";
+export * from "./problem-card";
 export * from "./skeleton";
 export * from "./table-skeleton";
 export * from "./form-field";
