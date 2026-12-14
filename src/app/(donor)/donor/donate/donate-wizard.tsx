@@ -2,13 +2,14 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { z } from "zod";
-import { FeedbackBanner } from "@/components/shared/feedback-banner";
+import { ProblemCard } from "@/components/shared";
 import { ChecklistStep } from "./checklist-step";
 import { allergenCodesFromDraftList, type AllergenOption } from "./checklist-logic";
 import { DonateGuide } from "./donate-guide";
 import { DetailsStep } from "./details-step";
 import { PhotoStep, type FoodCategoryOption } from "./photo-step";
 import { ReviewPanel } from "./review-panel";
+import { WizardLoading } from "./wizard-loading";
 import {
   deriveResumeStep,
   lookupDraft,
@@ -343,27 +344,29 @@ export function DonateWizard({ hasDraftParam, initialDraftId }: DonateWizardProp
   if (step === "resume") {
     if (resumeView === "not_found") {
       return (
-        <FeedbackBanner
-          tone="error"
+        <ProblemCard
+          tone="missing"
           title="Draft not found"
-          action={{ label: "Start a new donation", onClick: handleStartOver }}
+          actionLabel="Start a new donation"
+          onAction={handleStartOver}
         >
           We could not find that draft. It may have been posted or removed.
-        </FeedbackBanner>
+        </ProblemCard>
       );
     }
     if (resumeView === "failed") {
       return (
-        <FeedbackBanner
-          tone="error"
+        <ProblemCard
+          tone="failed"
           title="Could not load your draft"
-          action={{ label: "Try again", onClick: retryResume }}
+          actionLabel="Try again"
+          onAction={retryResume}
         >
-          Please try again.
-        </FeedbackBanner>
+          We could not load your draft. Check your connection, then try again.
+        </ProblemCard>
       );
     }
-    return <p>Loading your draft…</p>;
+    return <WizardLoading />;
   }
 
   return <DonateGuide donorLabel={donorLabel} onStart={handleStart} />;
