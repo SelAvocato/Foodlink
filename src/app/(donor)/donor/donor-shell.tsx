@@ -15,6 +15,7 @@ import {
   Users,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
+import { Breadcrumb, type Crumb } from "@/components/shared/breadcrumb";
 import { SignOutButton } from "@/features/auth/sign-out-button";
 import { cn } from "@/lib/utils";
 
@@ -53,12 +54,15 @@ function isActive(pathname: string, href: string) {
   return pathname === href || pathname.startsWith(href + "/");
 }
 
-function breadcrumbFor(pathname: string): string[] {
-  const crumbs = ["Workspace"];
+// Every crumb before the current page is a link back; the current page is plain text.
+function breadcrumbFor(pathname: string): Crumb[] {
+  const crumbs: Crumb[] = [{ label: "Workspace", href: "/donor/dashboard" }];
   const item = NAV_ITEMS.find((i) => isActive(pathname, i.href));
-  if (item) crumbs.push(item.label);
-  if (pathname.startsWith("/donor/donations/")) crumbs.push("Tracking");
-  return crumbs;
+  if (item) crumbs.push({ label: item.label, href: item.href });
+  if (pathname.startsWith("/donor/donations/")) crumbs.push({ label: "Tracking" });
+  return crumbs.map((crumb, i) =>
+    i === crumbs.length - 1 || crumb.href === pathname ? { label: crumb.label } : crumb,
+  );
 }
 
 export function DonorShell({ children }: { children: React.ReactNode }) {
@@ -122,18 +126,9 @@ export function DonorShell({ children }: { children: React.ReactNode }) {
             <Leaf aria-hidden className="size-6 text-[#176448]" />
             <span className="text-[22px] font-bold text-[#176448]">FoodLink</span>
           </div>
-          <nav aria-label="Breadcrumb" className="hidden md:block">
-            <ol className="flex items-center gap-2">
-              {crumbs.map((crumb, i) => (
-                <li key={crumb} className="flex items-center gap-2">
-                  {i > 0 && <span aria-hidden>/</span>}
-                  <span aria-current={i === crumbs.length - 1 ? "page" : undefined}>
-                    {crumb}
-                  </span>
-                </li>
-              ))}
-            </ol>
-          </nav>
+          <div className="hidden md:block">
+            <Breadcrumb items={crumbs} />
+          </div>
         <div
             role="img"
             aria-label="Notifications (coming soon)"
