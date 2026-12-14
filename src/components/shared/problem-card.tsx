@@ -1,4 +1,5 @@
 import { SearchX, WifiOff } from "lucide-react";
+import Link from "next/link";
 import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 
@@ -16,20 +17,22 @@ const TONES = {
   },
 } as const;
 
-/** Something could not be opened or loaded, with one clear way forward. */
+const ACTION = "w-full rounded-xl px-6 font-semibold sm:w-auto";
+
+/** Something could not be opened or loaded, with one clear way forward: a button or a link. */
 export function ProblemCard({
   tone,
   title,
   children,
   actionLabel,
   onAction,
+  href,
 }: {
   tone: "missing" | "failed";
   title: string;
   children: ReactNode;
   actionLabel: string;
-  onAction: () => void;
-}) {
+} & ({ onAction: () => void; href?: never } | { href: string; onAction?: never })) {
   const { card, band, Icon } = TONES[tone];
   return (
     <div
@@ -47,14 +50,15 @@ export function ProblemCard({
       </div>
       <div className="flex flex-col items-start gap-5 p-6 md:p-8">
         <p className="text-body-lg">{children}</p>
-        <Button
-          type="button"
-          size="lg"
-          className="w-full rounded-xl px-6 font-semibold sm:w-auto"
-          onClick={onAction}
-        >
-          {actionLabel}
-        </Button>
+        {href !== undefined ? (
+          <Button asChild size="lg" className={ACTION}>
+            <Link href={href}>{actionLabel}</Link>
+          </Button>
+        ) : (
+          <Button type="button" size="lg" className={ACTION} onClick={onAction}>
+            {actionLabel}
+          </Button>
+        )}
       </div>
     </div>
   );
