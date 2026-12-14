@@ -3,7 +3,6 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
-import { fraunces } from "@/lib/fonts";
 import { roleHome } from "@/lib/role-home";
 import { PublicFooter } from "@/features/public/public-footer";
 import { PublicHeader } from "@/features/public/public-header";
@@ -27,7 +26,7 @@ export default async function LoginPage() {
   }
 
   return (
-    <div className={`flex min-h-dvh flex-col bg-background ${fraunces.variable}`}>
+    <div className="flex min-h-dvh flex-col bg-background">
       <PublicHeader
         links={[
           { label: "Home", href: publicLinks.home },

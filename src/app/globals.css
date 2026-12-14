@@ -25,7 +25,7 @@
   --font-sans: var(--font-inter);
   --font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
   --font-heading: var(--font-inter);
-  --font-display: var(--font-fraunces), ui-serif, Georgia, serif;
+  --font-display: var(--font-sans);
   --text-display: 30px;
   --text-display--line-height: 40px;
   --text-heading: 20px;
