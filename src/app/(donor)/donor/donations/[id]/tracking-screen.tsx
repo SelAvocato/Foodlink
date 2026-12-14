@@ -1,13 +1,12 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import Link from "next/link";
 import { PostedView } from "@/app/(donor)/donor/donate/posted-view";
 import { formatDateTime, formatWindow } from "@/app/(donor)/donor/donate/review-logic";
 import { REQUEST_TIMEOUT_MS, statusLabel } from "@/app/(donor)/donor/donations/donations-logic";
 import { Breadcrumb, type Crumb } from "@/components/shared/breadcrumb";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
-import { Button } from "@/components/ui/button";
+import { PageSkeleton, ProblemCard, Skeleton } from "@/components/shared";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import {
   CANCEL_FAILURE_MESSAGE,
@@ -220,29 +219,27 @@ export function TrackingScreen({ id }: { id: string }) {
   } else if (decision.kind === "not-found") {
     content = (
       <PendingShell>
-        <ProblemBox
+        <ProblemCard
+          tone="missing"
           title="Donation not found"
-          message="We could not find this donation. It may have been removed."
-          action={
-            <Button asChild variant="outline" size="lg" className="rounded-xl">
-              <Link href="/donor/donations">Back to My donations</Link>
-            </Button>
-          }
-        />
+          actionLabel="Back to My donations"
+          href="/donor/donations"
+        >
+          We could not find this donation. It may have been removed.
+        </ProblemCard>
       </PendingShell>
     );
   } else if (decision.kind === "error") {
     content = (
       <PendingShell>
-        <ProblemBox
+        <ProblemCard
+          tone="failed"
           title="Could not load this donation"
-          message="Check your connection and try again."
-          action={
-            <Button variant="outline" size="lg" className="rounded-xl" onClick={handleRetry}>
-              Try again
-            </Button>
-          }
-        />
+          actionLabel="Try again"
+          onAction={handleRetry}
+        >
+          We could not load this donation. Check your connection, then try again.
+        </ProblemCard>
       </PendingShell>
     );
   } else {
@@ -328,46 +325,28 @@ export function TrackingScreen({ id }: { id: string }) {
   );
 }
 
-/** The shell for loading and failure states: title, the one crumb, then the body. */
+/** The shell for loading and failure states: the one crumb, then the body. */
 function PendingShell({ children }: { children: ReactNode }) {
   return (
-    <main className="min-h-screen bg-background text-foreground">
-      <div className="mx-auto flex max-w-5xl flex-col gap-6 px-4 py-8 md:px-6">
-        <div className="flex flex-col gap-3">
-          <h1 className="font-display text-display">Donation</h1>
-          <Breadcrumb items={[LIST_CRUMB]} />
-        </div>
-        {children}
-      </div>
-    </main>
-  );
-}
-
-/** What went wrong, what to do, and one button. */
-function ProblemBox({ title, message, action }: { title: string; message: string; action: ReactNode }) {
-  return (
-    <div role="alert" className="flex flex-col items-start gap-3 rounded-xl border border-danger bg-card p-5 md:p-6">
-      <h2 className="font-display text-heading text-danger">{title}</h2>
-      <p className="text-body-lg">{message}</p>
-      {action}
+    <div className="mx-auto max-w-5xl text-foreground">
+      <Breadcrumb items={[LIST_CRUMB]} />
+      <div className="mt-6">{children}</div>
     </div>
   );
 }
 
 /** Loading placeholder shaped like the page: the status panel, then two columns. */
 function TrackingSkeleton() {
-  const block = "animate-pulse rounded-xl bg-border motion-reduce:animate-none";
   return (
-    <div role="status" aria-busy="true" className="flex flex-col gap-6">
-      <span className="sr-only">Loading donation…</span>
-      <div aria-hidden className={`h-28 ${block}`} />
+    <PageSkeleton label="Loading donation">
+      <Skeleton className="h-28 rounded-xl bg-border" />
       <div aria-hidden className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start">
-        <div className={`h-72 ${block}`} />
+        <Skeleton className="h-72 rounded-xl bg-border" />
         <div className="flex flex-col gap-4">
-          <div className={`h-56 ${block}`} />
-          <div className={`h-40 ${block}`} />
+          <Skeleton className="h-56 rounded-xl bg-border" />
+          <Skeleton className="h-40 rounded-xl bg-border" />
         </div>
       </div>
-    </div>
+    </PageSkeleton>
   );
 }

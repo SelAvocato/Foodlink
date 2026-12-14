@@ -47,8 +47,8 @@ function counted(value: number, one: string, many: string): string {
 export function TrackingView(props: TrackingViewProps) {
   const { actions, food, pickup } = props;
   return (
-    <main className="min-h-screen bg-background text-foreground">
-      <div className="mx-auto flex max-w-5xl flex-col gap-6 px-4 py-8 md:px-6">
+    <div className="text-foreground">
+      <div className="mx-auto flex max-w-5xl flex-col gap-6">
         <header>
           <Breadcrumb items={props.crumbs} />
           <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
@@ -156,7 +156,7 @@ export function TrackingView(props: TrackingViewProps) {
           </aside>
         </div>
       </div>
-    </main>
+    </div>
   );
 }
 
