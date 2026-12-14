@@ -325,12 +325,14 @@ export function TrackingScreen({ id }: { id: string }) {
   );
 }
 
-/** The shell for loading and failure states: the one crumb, then the body. */
+/** The shell for loading and failure states: the one crumb (phones only), then the body. */
 function PendingShell({ children }: { children: ReactNode }) {
   return (
     <div className="mx-auto max-w-5xl text-foreground">
-      <Breadcrumb items={[LIST_CRUMB]} />
-      <div className="mt-6">{children}</div>
+      <div className="md:hidden">
+        <Breadcrumb items={[LIST_CRUMB]} />
+      </div>
+      <div className="mt-6 md:mt-0">{children}</div>
     </div>
   );
 }

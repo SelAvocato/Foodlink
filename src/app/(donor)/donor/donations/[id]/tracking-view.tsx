@@ -50,8 +50,11 @@ export function TrackingView(props: TrackingViewProps) {
     <div className="text-foreground">
       <div className="mx-auto flex max-w-5xl flex-col gap-6">
         <header>
-          <Breadcrumb items={props.crumbs} />
-          <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
+          {/* From md up the donor top bar has the breadcrumb. */}
+          <div className="md:hidden">
+            <Breadcrumb items={props.crumbs} />
+          </div>
+          <div className="mt-2 md:mt-0 flex flex-wrap items-center justify-between gap-3">
             <h1 className="font-display text-display">{props.title}</h1>
             <StatusBadge tone={props.statusTone} className={props.ended ? "text-danger" : undefined}>
               {props.statusLabel}
