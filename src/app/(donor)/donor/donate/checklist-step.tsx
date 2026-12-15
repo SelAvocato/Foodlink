@@ -441,10 +441,10 @@ export function ChecklistStep({
                   <p id="allergen-hint" className="mt-1 text-body text-(--fl-muted)">
                     Tick every allergen that applies, or choose None.
                   </p>
-                  <div className="mt-4 grid gap-x-8 gap-y-1 sm:grid-cols-2">
+                  <div className="mt-4 grid items-start gap-x-8 gap-y-1 sm:grid-cols-2">
                     {allergens.map((allergen) => (
+                      <div key={allergen.code}>
                       <label
-                        key={allergen.code}
                         htmlFor={`allergen-${allergen.code}`}
                         className="flex min-h-11 cursor-pointer items-center gap-3 rounded-lg text-body-lg text-(--fl-ink)"
                       >
@@ -460,6 +460,35 @@ export function ChecklistStep({
                         />
                         {allergenLabel(allergen)}
                       </label>
+                      {allergen.code === OTHER_ALLERGEN_CODE &&
+                      form.allergenCodes.includes(OTHER_ALLERGEN_CODE) ? (
+                        <div className="mb-2 mt-1 max-w-80">
+                          <Input
+                            aria-label="Describe the allergen"
+                            aria-invalid={allergenOtherError !== null}
+                            aria-describedby={
+                              allergenOtherError !== null ? "allergen-other-error" : undefined
+                            }
+                            className={allergenOtherError !== null ? "border-danger" : undefined}
+                            maxLength={ALLERGEN_OTHER_TEXT_MAX}
+                            value={form.allergenOtherText}
+                            disabled={fieldsDisabled}
+                            onChange={(event) => {
+                              setAllergenOtherError(null);
+                              updateForm((current) => ({
+                                ...current,
+                                allergenOtherText: event.target.value,
+                              }));
+                            }}
+                          />
+                          {allergenOtherError !== null ? (
+                            <p id="allergen-other-error" className="mt-1 text-body text-danger">
+                              {allergenOtherError}
+                            </p>
+                          ) : null}
+                        </div>
+                      ) : null}
+                      </div>
                     ))}
                     <label
                       htmlFor="allergen-none"
@@ -476,32 +505,6 @@ export function ChecklistStep({
                       None
                     </label>
                   </div>
-                  {form.allergenCodes.includes(OTHER_ALLERGEN_CODE) ? (
-                    <div className="mt-4 max-w-80">
-                      <FormField
-                        label="Describe the allergen"
-                        hint={`Up to ${ALLERGEN_OTHER_TEXT_MAX} characters`}
-                        error={allergenOtherError ?? undefined}
-                        size="lg"
-                      >
-                        {(props) => (
-                          <Input
-                            {...props}
-                            maxLength={ALLERGEN_OTHER_TEXT_MAX}
-                            value={form.allergenOtherText}
-                            disabled={fieldsDisabled}
-                            onChange={(event) => {
-                              setAllergenOtherError(null);
-                              updateForm((current) => ({
-                                ...current,
-                                allergenOtherText: event.target.value,
-                              }));
-                            }}
-                          />
-                        )}
-                      </FormField>
-                    </div>
-                  ) : null}
                 </fieldset>
 
                 <fieldset className="min-w-0 border-t border-border pt-8 lg:col-span-2">
