@@ -58,8 +58,8 @@ BEGIN
   FROM pg_constraint c
   JOIN pg_namespace n ON n.oid = c.connamespace
   WHERE n.nspname = 'public' AND c.contype = 'c';
-  IF actual <> 74 THEN
-    RAISE EXCEPTION 'check_constraints: expected 74, got %', actual;
+  IF actual <> 75 THEN
+    RAISE EXCEPTION 'check_constraints: expected 75, got %', actual;
   END IF;
 
   SELECT count(*) INTO actual
@@ -99,6 +99,14 @@ BEGIN
       AND pg_get_functiondef(p.oid) LIKE '%storage_other_text%'
   ) THEN
     RAISE EXCEPTION 'fn_donation_report: the storage_other_text key is missing';
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+    WHERE n.nspname = 'public' AND p.proname = 'fn_donation_report'
+      AND pg_get_functiondef(p.oid) LIKE '%da.other_text%'
+  ) THEN
+    RAISE EXCEPTION 'fn_donation_report: the allergen other_text key is missing';
   END IF;
 END
 $$;
