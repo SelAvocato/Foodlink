@@ -52,7 +52,7 @@ type DateTimeFieldProps = Omit<ComponentProps<"input">, "type" | "size" | "value
 
 /**
  * A date and time field that shows a readable date once chosen. The native
- * datetime-local input stays as an invisible layer over the whole field, so one
+ * datetime-local input stays as a transparent layer over the whole field and becomes visible while focused, so the time can be seen and typed; one
  * real control keeps the label, the id and the aria attributes, and a click
  * anywhere on the field opens the picker.
  */
@@ -63,18 +63,21 @@ export function DateTimeField({ value, onChange, className, ...rest }: DateTimeF
   return (
     <div
       className={cn(
-        "relative flex h-11 w-full items-center gap-3 rounded-lg border border-input bg-transparent px-4 text-base transition-colors focus-within:border-primary focus-within:ring-3 focus-within:ring-primary/25 has-[:disabled]:opacity-50 md:text-sm",
+        "group relative flex h-11 w-full items-center gap-3 rounded-lg border border-input bg-transparent px-4 text-base transition-colors focus-within:border-primary focus-within:ring-3 focus-within:ring-primary/25 has-[:disabled]:opacity-50 md:text-sm",
         invalid && "border-danger ring-3 ring-danger/20",
         className,
       )}
     >
       <span
         aria-hidden="true"
-        className={cn("min-w-0 flex-1 truncate", text ? "text-(--fl-ink)" : "text-muted-foreground")}
+        className={cn("min-w-0 flex-1 truncate group-focus-within:hidden", text ? "text-(--fl-ink)" : "text-muted-foreground")}
       >
         {text ?? "Choose date and time"}
       </span>
-      <CalendarClock aria-hidden="true" className="size-5 shrink-0 text-(--fl-muted)" />
+      <CalendarClock
+        aria-hidden="true"
+        className="size-5 shrink-0 text-(--fl-muted) group-focus-within:hidden"
+      />
       <input
         {...rest}
         type="datetime-local"
@@ -87,7 +90,7 @@ export function DateTimeField({ value, onChange, className, ...rest }: DateTimeF
             openPicker(event.currentTarget);
           }
         }}
-        className="absolute inset-0 size-full cursor-pointer opacity-0 disabled:cursor-not-allowed"
+        className="absolute inset-0 size-full cursor-pointer border-0 bg-transparent px-4 text-base text-(--fl-ink) opacity-0 outline-none focus:opacity-100 disabled:cursor-not-allowed md:text-sm"
       />
     </div>
   );
