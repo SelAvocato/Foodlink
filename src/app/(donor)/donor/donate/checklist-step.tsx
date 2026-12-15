@@ -1,11 +1,14 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Check } from "lucide-react";
+import { FormField, PageSkeleton, Skeleton } from "@/components/shared";
 import { FeedbackBanner } from "@/components/shared/feedback-banner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
+import { ChecklistHelpDialog } from "./checklist-help-dialog";
+import { DateTimeField } from "./date-time-field";
 import { errorCodeFrom } from "./photo-step-logic";
 import {
   allergenLabel,
@@ -56,8 +59,33 @@ type SaveOutcome =
 
 const checkboxClass = "size-4 shrink-0 accent-(--fl-primary)";
 
+/** The form's shape while the saved checklist loads; the header and progress stay in place. */
+function ChecklistSkeleton() {
+  return (
+    <PageSkeleton label="Loading your checklist" className="mt-8">
+      <div aria-hidden="true" className="grid gap-6 sm:grid-cols-2">
+        {[0, 1, 2, 3].map((row) => (
+          <div key={row} className="flex flex-col gap-2">
+            <Skeleton className="h-4 w-36 rounded-md bg-border" />
+            <Skeleton className="h-11 w-full rounded-lg bg-border" />
+          </div>
+        ))}
+      </div>
+      <div aria-hidden="true" className="flex flex-col gap-3">
+        <Skeleton className="h-5 w-40 rounded-md bg-border" />
+        <Skeleton className="h-11 w-full rounded-lg bg-border" />
+        <Skeleton className="h-11 w-2/3 rounded-lg bg-border" />
+      </div>
+      <div aria-hidden="true" className="flex flex-col gap-3">
+        <Skeleton className="h-5 w-32 rounded-md bg-border" />
+        <Skeleton className="h-14 w-full rounded-lg bg-border" />
+        <Skeleton className="h-14 w-full rounded-lg bg-border" />
+      </div>
+    </PageSkeleton>
+  );
+}
+
 export function ChecklistStep({
-  categoryName,
   categoryCode,
   requiresPreparedTime,
   requiresStorageInfo,
@@ -66,7 +94,6 @@ export function ChecklistStep({
   allergens,
   onComplete,
 }: ChecklistStepProps) {
-  const notApplicable = `Not applicable · ${categoryName} selected`;
   const [form, setForm] = useState<ChecklistForm>(() =>
     deriveInitialForm({ checklist: null, allergenCodes: initialAllergenCodes }),
   );
@@ -219,247 +246,314 @@ export function ChecklistStep({
   const fieldsDisabled = loading || loadError || saving;
 
   return (
-    <div className="flex flex-col gap-8">
+    <div className="flex flex-col gap-10">
       <header>
-        <h1 className="text-3xl font-semibold sm:text-4xl">Confirm food safety</h1>
-        <p className="mt-2 text-sm text-(--fl-muted)">
-          All checklist fields must be completed before you continue.
+        <h1 id="checklist-heading" className="text-title font-semibold text-(--fl-ink) sm:text-display">
+          Confirm food safety
+        </h1>
+        <p className="mt-2 max-w-2xl text-body-lg text-(--fl-muted)">
+          These answers help the volunteer collect your food safely. Complete every relevant item.
         </p>
       </header>
 
-      <WizardProgress currentStep={2} />
+      <div className="my-2">
+        <WizardProgress currentStep={2} />
+      </div>
 
-      <section className="rounded-2xl bg-(--fl-card) p-6 sm:p-8 lg:max-w-[85%]">
-        {loadError ? (
-          <FeedbackBanner
-            tone="error"
-            title="Could not load your checklist"
-            action={{ label: "Try again", onClick: retryLoad }}
-            className="mb-6"
-          />
-        ) : null}
-
-        <h2 className="text-2xl font-semibold">2. Human safety checklist</h2>
-        <p className="mt-3 text-base text-(--fl-primary)">
-          Photo screening: Pass · A visual aid, not a food safety guarantee.
-        </p>
-
-        <div className="mt-8 grid gap-6 sm:grid-cols-2">
-          <div className="flex flex-col gap-2">
-            <Label htmlFor="prepared-at">Time prepared (cooked meals &amp; bakery)</Label>
-            {requiresPreparedTime ? (
-              <Input
-                id="prepared-at"
-                type="datetime-local"
-                className="rounded-sm"
-                value={form.preparedAt}
-                disabled={fieldsDisabled}
-                onChange={(event) =>
-                  updateForm((current) => ({ ...current, preparedAt: event.target.value }))
-                }
-              />
-            ) : (
-              <Input id="prepared-at" value={notApplicable} disabled readOnly className="rounded-sm" />
-            )}
-          </div>
-
-          <div className="flex flex-col gap-2">
-            <Label htmlFor="consume-by-at">Consume-by / expiry</Label>
-            <Input
-              id="consume-by-at"
-              type="datetime-local"
-              className="rounded-sm"
-              value={form.consumeByAt}
-              disabled={fieldsDisabled}
-              aria-invalid={consumeByError !== null}
-              aria-describedby={consumeByError === null ? undefined : "consume-by-error"}
-              onChange={(event) =>
-                updateForm((current) => ({ ...current, consumeByAt: event.target.value }))
-              }
-            />
-            {consumeByError === null ? null : (
-              <p id="consume-by-error" role="alert" className="text-sm text-destructive">
-                {consumeByError}
-              </p>
-            )}
-          </div>
-
-          <div className="flex flex-col gap-2">
-            <Label htmlFor="storage-condition">Storage condition</Label>
-            {showsStorage ? (
-              <Select
-                id="storage-condition"
-                className="rounded-sm"
-                value={form.storageCondition}
-                disabled={fieldsDisabled}
-                onChange={(event) =>
-                  updateForm((current) => ({ ...current, storageCondition: event.target.value }))
-                }
-              >
-                <option value="" disabled>
-                  Choose a condition
-                </option>
-                {STORAGE_CONDITIONS.map((condition) => (
-                  <option key={condition.value} value={condition.value}>
-                    {condition.label}
-                  </option>
-                ))}
-              </Select>
-            ) : (
-              <Input id="storage-condition" value={notApplicable} disabled readOnly className="rounded-sm" />
-            )}
-          </div>
-
-          <div className="flex flex-col gap-2">
-            <Label htmlFor="storage-temperature">{temperatureLabel}</Label>
-            {showsStorage ? (
-              <Input
-                id="storage-temperature"
-                className="rounded-sm"
-                type="number"
-                inputMode="decimal"
-                min={-50}
-                max={100}
-                step={0.1}
-                value={form.storageTemperature}
-                disabled={fieldsDisabled}
-                onChange={(event) =>
-                  updateForm((current) => ({ ...current, storageTemperature: event.target.value }))
-                }
-              />
-            ) : (
-              <Input id="storage-temperature" value={notApplicable} disabled readOnly className="rounded-sm" />
-            )}
-          </div>
-
-          {showsStorage && form.storageCondition === "OTHER" ? (
-            <div className="flex flex-col gap-2 sm:col-span-2">
-              <Label htmlFor="storage-other-text">Describe the storage condition</Label>
-              <Input
-                id="storage-other-text"
-                className="rounded-sm"
-                maxLength={STORAGE_OTHER_TEXT_MAX}
-                value={form.storageOtherText}
-                disabled={fieldsDisabled}
-                aria-invalid={storageOtherError !== null}
-                aria-describedby="storage-other-hint"
-                onChange={(event) => {
-                  setStorageOtherError(null);
-                  updateForm((current) => ({ ...current, storageOtherText: event.target.value }));
-                }}
-              />
-              <p id="storage-other-hint" className="text-sm text-muted-foreground">
-                Up to {STORAGE_OTHER_TEXT_MAX} characters
-              </p>
-              {storageOtherError === null ? null : (
-                <p role="alert" className="text-sm text-destructive">
-                  {storageOtherError}
-                </p>
-              )}
+      <div>
+        <section aria-labelledby="checklist-heading" className="min-w-0">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+            <span className="text-body font-medium text-(--fl-ink)">Photo screening</span>
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-primary/15 bg-success px-3 py-1 text-body font-semibold text-primary">
+              <Check aria-hidden="true" className="size-4" />
+              Pass
+            </span>
+            <div className="sm:ml-auto">
+              <ChecklistHelpDialog />
             </div>
-          ) : null}
-        </div>
-
-        <fieldset className="mt-8">
-          <legend className="text-base font-semibold">Allergens declared</legend>
-          <div className="mt-4 flex flex-wrap gap-x-6 gap-y-3">
-            {allergens.map((allergen) => (
-              <label
-                key={allergen.code}
-                htmlFor={`allergen-${allergen.code}`}
-                className="flex items-center gap-2 text-base text-(--fl-muted)"
-              >
-                <input
-                  id={`allergen-${allergen.code}`}
-                  type="checkbox"
-                  className={checkboxClass}
-                  checked={form.allergenCodes.includes(allergen.code)}
-                  disabled={fieldsDisabled}
-                  onChange={() => updateForm((current) => toggleAllergen(current, allergen.code))}
-                />
-                {allergenLabel(allergen)}
-              </label>
-            ))}
-            <label
-              htmlFor="allergen-none"
-              className="flex items-center gap-2 text-base text-(--fl-muted)"
-            >
-              <input
-                id="allergen-none"
-                type="checkbox"
-                className={checkboxClass}
-                checked={form.noneSelected}
-                disabled={fieldsDisabled}
-                onChange={() => updateForm((current) => toggleNone(current))}
-              />
-              None
-            </label>
           </div>
-        </fieldset>
 
-        <div className="mt-8 flex flex-col gap-4">
-          <label htmlFor="packaging-intact" className="flex items-center gap-2 text-base">
-            <input
-              id="packaging-intact"
-              type="checkbox"
-              className={checkboxClass}
-              checked={form.packagingIntact}
-              disabled={fieldsDisabled}
-              onChange={(event) =>
-                updateForm((current) => ({ ...current, packagingIntact: event.target.checked }))
-              }
-            />
-            Packaging is intact and clean.
-          </label>
-          <label htmlFor="not-plate-leftovers" className="flex items-center gap-2 text-base">
-            <input
-              id="not-plate-leftovers"
-              type="checkbox"
-              className={checkboxClass}
-              checked={form.notCustomerPlateLeftovers}
-              disabled={fieldsDisabled}
-              onChange={(event) =>
-                updateForm((current) => ({
-                  ...current,
-                  notCustomerPlateLeftovers: event.target.checked,
-                }))
-              }
-            />
-            Food is not opened, partially eaten, or plate leftovers.
-          </label>
-        </div>
+          {loading ? (
+            <ChecklistSkeleton />
+          ) : loadError ? (
+            <FeedbackBanner
+              tone="error"
+              title="Could not load your checklist"
+              action={{ label: "Try again", onClick: retryLoad }}
+              className="mt-8"
+            >
+              Check your connection, then try again.
+            </FeedbackBanner>
+          ) : (
+            <>
+              <div className="mt-8 grid gap-10 lg:grid-cols-[20rem_minmax(0,1fr)] lg:gap-x-24">
+                <fieldset className="min-w-0">
+                  <legend className="text-heading font-semibold text-(--fl-ink)">
+                    Time and storage
+                  </legend>
+                  <div className="mt-4 flex w-full max-w-80 flex-col gap-6">
+                    {requiresPreparedTime ? (
+                      <FormField
+                        label="Time prepared (cooked meals & bakery)"
+                        size="lg"
+                      >
+                        {(props) => (
+                          <DateTimeField
+                            {...props}
+                            value={form.preparedAt}
+                            disabled={fieldsDisabled}
+                            onChange={(event) =>
+                              updateForm((current) => ({
+                                ...current,
+                                preparedAt: event.target.value,
+                              }))
+                            }
+                          />
+                        )}
+                      </FormField>
+                    ) : null}
 
-        <p className="mt-8 text-sm text-(--fl-muted)">
-          Prepared time and temperature appear only when applicable to the category.
-        </p>
+                    <FormField
+                      label="Consume-by / expiry"
+                      error={consumeByError ?? undefined}
+                      size="lg"
+                    >
+                      {(props) => (
+                        <DateTimeField
+                          {...props}
+                          value={form.consumeByAt}
+                          disabled={fieldsDisabled}
+                          onChange={(event) =>
+                            updateForm((current) => ({
+                              ...current,
+                              consumeByAt: event.target.value,
+                            }))
+                          }
+                        />
+                      )}
+                    </FormField>
 
-        {outcome === null ? null : outcome.kind === "incomplete" ? (
-          <FeedbackBanner tone="warning" title="Checklist not complete yet" className="mt-8">
-            <ul className="flex list-disc flex-col gap-1 pl-5">
-              {missingMessages(outcome.missing).map((message) => (
-                <li key={message}>{message}</li>
-              ))}
-            </ul>
-          </FeedbackBanner>
-        ) : (
-          <FeedbackBanner tone="error" title="Could not save the checklist" className="mt-8">
-            {outcome.message}
-          </FeedbackBanner>
-        )}
+                    {showsStorage ? (
+                      <FormField label="Storage condition" size="lg">
+                        {(props) => (
+                          <Select
+                            {...props}
+                            value={form.storageCondition}
+                            disabled={fieldsDisabled}
+                            onChange={(event) =>
+                              updateForm((current) => ({
+                                ...current,
+                                storageCondition: event.target.value,
+                              }))
+                            }
+                          >
+                            <option value="" disabled>
+                              Choose a condition
+                            </option>
+                            {STORAGE_CONDITIONS.map((condition) => (
+                              <option key={condition.value} value={condition.value}>
+                                {condition.label}
+                              </option>
+                            ))}
+                          </Select>
+                        )}
+                      </FormField>
+                    ) : null}
 
-        <div className="mt-10 flex flex-wrap gap-4">
+                    {showsStorage ? (
+                      <FormField
+                        label={temperatureLabel}
+                        size="lg"
+                      >
+                        {(props) => (
+                          <Input
+                            {...props}
+                            type="number"
+                            inputMode="decimal"
+                            min={-50}
+                            max={100}
+                            step={0.1}
+                            value={form.storageTemperature}
+                            disabled={fieldsDisabled}
+                            onChange={(event) =>
+                              updateForm((current) => ({
+                                ...current,
+                                storageTemperature: event.target.value,
+                              }))
+                            }
+                          />
+                        )}
+                      </FormField>
+                    ) : null}
+
+                    {showsStorage && form.storageCondition === "OTHER" ? (
+                      <FormField
+                        label="Describe the storage condition"
+                        hint={`Up to ${STORAGE_OTHER_TEXT_MAX} characters`}
+                        error={storageOtherError ?? undefined}
+                        size="lg"
+                      >
+                        {(props) => (
+                          <Input
+                            {...props}
+                            maxLength={STORAGE_OTHER_TEXT_MAX}
+                            value={form.storageOtherText}
+                            disabled={fieldsDisabled}
+                            onChange={(event) => {
+                              setStorageOtherError(null);
+                              updateForm((current) => ({
+                                ...current,
+                                storageOtherText: event.target.value,
+                              }));
+                            }}
+                          />
+                        )}
+                      </FormField>
+                    ) : null}
+                  </div>
+                </fieldset>
+
+                <fieldset
+                  className="min-w-0"
+                  aria-describedby="allergen-hint"
+                >
+                  <legend className="text-heading font-semibold text-(--fl-ink)">
+                    Allergens declared
+                  </legend>
+                  <p id="allergen-hint" className="mt-1 text-body text-(--fl-muted)">
+                    Tick every allergen that applies, or choose None.
+                  </p>
+                  <div className="mt-4 grid gap-x-8 gap-y-1 sm:grid-cols-2">
+                    {allergens.map((allergen) => (
+                      <label
+                        key={allergen.code}
+                        htmlFor={`allergen-${allergen.code}`}
+                        className="flex min-h-11 cursor-pointer items-center gap-3 rounded-lg text-body-lg text-(--fl-ink)"
+                      >
+                        <input
+                          id={`allergen-${allergen.code}`}
+                          type="checkbox"
+                          className={checkboxClass}
+                          checked={form.allergenCodes.includes(allergen.code)}
+                          disabled={fieldsDisabled}
+                          onChange={() =>
+                            updateForm((current) => toggleAllergen(current, allergen.code))
+                          }
+                        />
+                        {allergenLabel(allergen)}
+                      </label>
+                    ))}
+                    <label
+                      htmlFor="allergen-none"
+                      className="flex min-h-11 cursor-pointer items-center gap-3 rounded-lg text-body-lg text-(--fl-ink)"
+                    >
+                      <input
+                        id="allergen-none"
+                        type="checkbox"
+                        className={checkboxClass}
+                        checked={form.noneSelected}
+                        disabled={fieldsDisabled}
+                        onChange={() => updateForm((current) => toggleNone(current))}
+                      />
+                      None
+                    </label>
+                  </div>
+                </fieldset>
+
+                <fieldset className="min-w-0 border-t border-border pt-8 lg:col-span-2">
+                  <legend className="text-heading font-semibold text-(--fl-ink)">
+                    Final checks
+                  </legend>
+                  <p className="mt-1 text-body text-(--fl-muted)">
+                    Both answers are required for every donation.
+                  </p>
+                  <div className="mt-3">
+                    <label
+                      htmlFor="packaging-intact"
+                      className="flex min-h-14 cursor-pointer items-center gap-3 py-3 text-body-lg text-(--fl-ink)"
+                    >
+                      <input
+                        id="packaging-intact"
+                        aria-required="true"
+                        type="checkbox"
+                        className={checkboxClass}
+                        checked={form.packagingIntact}
+                        disabled={fieldsDisabled}
+                        onChange={(event) =>
+                          updateForm((current) => ({
+                            ...current,
+                            packagingIntact: event.target.checked,
+                          }))
+                        }
+                      />
+                      Packaging is intact and clean.
+                    </label>
+                    <label
+                      htmlFor="not-plate-leftovers"
+                      className="flex min-h-14 cursor-pointer items-center gap-3 py-3 text-body-lg text-(--fl-ink)"
+                    >
+                      <input
+                        id="not-plate-leftovers"
+                        aria-required="true"
+                        type="checkbox"
+                        className={checkboxClass}
+                        checked={form.notCustomerPlateLeftovers}
+                        disabled={fieldsDisabled}
+                        onChange={(event) =>
+                          updateForm((current) => ({
+                            ...current,
+                            notCustomerPlateLeftovers: event.target.checked,
+                          }))
+                        }
+                      />
+                      Food is not opened, partially eaten, or plate leftovers.
+                    </label>
+                  </div>
+                </fieldset>
+              </div>
+
+              {outcome === null ? null : outcome.kind === "incomplete" ? (
+                <FeedbackBanner tone="warning" title="Checklist not complete yet" className="mt-8">
+                  <p>Update the answers above, then save again.</p>
+                  <ul className="mt-2 flex list-disc flex-col gap-1 pl-5">
+                    {missingMessages(outcome.missing).map((message) => (
+                      <li key={message}>{message}</li>
+                    ))}
+                  </ul>
+                </FeedbackBanner>
+              ) : (
+                <FeedbackBanner tone="error" title="Could not save the checklist" className="mt-8">
+                  {outcome.message}
+                </FeedbackBanner>
+              )}
+            </>
+          )}
+        </section>
+      </div>
+
+      {loading || loadError ? null : (
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-6">
           <Button
             type="button"
-            className="w-full rounded-sm sm:w-[14.5rem]"
+            size="lg"
+            className="w-full rounded-xl sm:w-[14.5rem]"
             disabled={fieldsDisabled}
             onClick={() => void handleContinue()}
           >
-            Continue
+            {saving ? "Saving…" : "Save and continue"}
           </Button>
+          <p role="status" className="flex items-center gap-2 text-body text-(--fl-muted)">
+            {saved ? (
+              <>
+                <Check aria-hidden="true" className="size-4 text-primary" />
+                <span className="font-medium text-primary">Draft saved</span>
+              </>
+            ) : (
+              "Your draft saves after each step."
+            )}
+          </p>
         </div>
-      </section>
-
-      {saved ? <p className="text-sm text-(--fl-muted)">Draft saved</p> : null}
+      )}
     </div>
   );
 }
