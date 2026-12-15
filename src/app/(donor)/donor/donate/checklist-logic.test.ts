@@ -33,6 +33,7 @@ function emptyForm(overrides: Partial<ChecklistForm> = {}): ChecklistForm {
     storageOtherText: "",
     storageTemperature: "",
     allergenCodes: [],
+    allergenOtherText: "",
     noneSelected: false,
     packagingIntact: false,
     notCustomerPlateLeftovers: false,

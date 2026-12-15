@@ -4,7 +4,11 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { z } from "zod";
 import { ProblemCard } from "@/components/shared";
 import { ChecklistStep } from "./checklist-step";
-import { allergenCodesFromDraftList, type AllergenOption } from "./checklist-logic";
+import {
+  allergenCodesFromDraftList,
+  allergenOtherTextFromDraftList,
+  type AllergenOption,
+} from "./checklist-logic";
 import { DonateGuide } from "./donate-guide";
 import { DetailsStep } from "./details-step";
 import { PhotoStep, type FoodCategoryOption } from "./photo-step";
@@ -34,6 +38,7 @@ type ResumeOutcome =
       kind: "found";
       draft: ResumeDraft;
       allergenCodes: string[];
+      allergenOtherText: string;
       step: "photo" | "checklist" | "details" | "review";
     }
   | { kind: "missing" }
@@ -44,6 +49,7 @@ type PassedDraft = {
   category: FoodCategoryOption;
   donationId: string;
   allergenCodes: string[];
+  allergenOtherText: string;
 };
 
 /** What the resume view shows until it can hand over to a real step. */
@@ -88,6 +94,7 @@ export function DonateWizard({ hasDraftParam, initialDraftId }: DonateWizardProp
   const [passedDraft, setPassedDraft] = useState<PassedDraft | null>(null);
   // The allergens a resumed DRAFT already has, kept until it passes screening.
   const [resumedAllergenCodes, setResumedAllergenCodes] = useState<string[]>([]);
+  const [resumedAllergenOtherText, setResumedAllergenOtherText] = useState("");
   const [resumeView, setResumeView] = useState<ResumeView>("loading");
   const [resumedDraft, setResumedDraft] = useState<{ id: string; categoryCode: string } | null>(
     null,
@@ -153,10 +160,11 @@ export function DonateWizard({ hasDraftParam, initialDraftId }: DonateWizardProp
       // The same body already holds the draft's allergens; a body without a
       // usable list is a failed resume, never "the draft has none".
       const allergenCodes = allergenCodesFromDraftList(body, initialDraftId);
+      const allergenOtherText = allergenOtherTextFromDraftList(body, initialDraftId);
       if (allergenCodes === null) return { kind: "failed" };
       // A DRAFT restarts at the photo step; only a SCREENED draft needs the two reads.
       if (outcome.draft.status === "DRAFT") {
-        return { kind: "found", draft: outcome.draft, allergenCodes, step: "photo" };
+        return { kind: "found", draft: outcome.draft, allergenCodes, allergenOtherText, step: "photo" };
       }
       const [checklistResponse, pickupResponse] = await Promise.all([
         fetch(`/api/donor/drafts/${initialDraftId}/checklist`),
@@ -173,7 +181,7 @@ export function DonateWizard({ hasDraftParam, initialDraftId }: DonateWizardProp
         checklistComplete,
         pickupSaved,
       });
-      return { kind: "found", draft: outcome.draft, allergenCodes, step: derived };
+      return { kind: "found", draft: outcome.draft, allergenCodes, allergenOtherText, step: derived };
     } catch {
       return { kind: "failed" };
     }
@@ -202,6 +210,7 @@ export function DonateWizard({ hasDraftParam, initialDraftId }: DonateWizardProp
         }
         if (outcome.draft.status === "DRAFT") {
           setResumedAllergenCodes(outcome.allergenCodes);
+          setResumedAllergenOtherText(outcome.allergenOtherText);
           setResumedDraft({
             id: outcome.draft.id,
             categoryCode: outcome.draft.foodCategoryCode,
@@ -212,6 +221,7 @@ export function DonateWizard({ hasDraftParam, initialDraftId }: DonateWizardProp
             category,
             donationId: outcome.draft.id,
             allergenCodes: outcome.allergenCodes,
+            allergenOtherText: outcome.allergenOtherText,
           });
           setStep(outcome.step);
         }
@@ -250,17 +260,18 @@ export function DonateWizard({ hasDraftParam, initialDraftId }: DonateWizardProp
 
   function handlePassed(category: FoodCategoryOption, donationId: string) {
     // A resumed draft keeps the allergens it already has; a fresh pass starts from none.
-    const allergenCodes =
-      resumedDraft !== null && resumedDraft.id === donationId ? resumedAllergenCodes : [];
-    setPassedDraft({ category, donationId, allergenCodes });
+    const resumed = resumedDraft !== null && resumedDraft.id === donationId;
+    const allergenCodes = resumed ? resumedAllergenCodes : [];
+    const allergenOtherText = resumed ? resumedAllergenOtherText : "";
+    setPassedDraft({ category, donationId, allergenCodes, allergenOtherText });
     setStep("checklist");
     window.scrollTo({ top: 0 });
   }
 
   /** The checklist's save hands back the allergens it stored, so Back to it starts from those. */
-  function handleChecklistComplete(allergenCodes: string[]) {
+  function handleChecklistComplete(allergenCodes: string[], allergenOtherText: string) {
     if (passedDraft === null) return;
-    setPassedDraft({ ...passedDraft, allergenCodes });
+    setPassedDraft({ ...passedDraft, allergenCodes, allergenOtherText });
     setStep("details");
     window.scrollTo({ top: 0 });
   }
@@ -296,6 +307,7 @@ export function DonateWizard({ hasDraftParam, initialDraftId }: DonateWizardProp
         requiresStorageInfo={passedDraft.category.requiresStorageInfo}
         donationId={passedDraft.donationId}
         initialAllergenCodes={passedDraft.allergenCodes}
+        initialAllergenOtherText={passedDraft.allergenOtherText}
         allergens={options.status === "ready" ? options.allergens : []}
         onComplete={handleChecklistComplete}
       />

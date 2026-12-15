@@ -1,6 +1,7 @@
 import {
   allergenCodesFromDraftList,
-  allergenLabel,
+  allergenDisplayName,
+  allergenOtherTextFromDraftList,
   parseChecklistLoad,
   type AllergenOption,
 } from "./checklist-logic";
@@ -41,6 +42,7 @@ export type ReviewDecision =
 export function decideReview(input: ReviewInput): ReviewDecision {
   const details = parseDraftDetails(input.draftsBody, input.donationId);
   const allergenCodes = allergenCodesFromDraftList(input.draftsBody, input.donationId);
+  const allergenOtherText = allergenOtherTextFromDraftList(input.draftsBody, input.donationId);
   const checklistLoad = parseChecklistLoad(input.checklistBody);
   const complete = parseChecklistComplete(input.checklistBody);
   const pickupLoad = parsePickupLoad(input.pickupBody);
@@ -63,7 +65,7 @@ export function decideReview(input: ReviewInput): ReviewDecision {
   // A code the options list does not know is shown as itself, never dropped.
   const allergenNames = allergenCodes.map((code) => {
     const option = input.allergenOptions.find((entry) => entry.code === code);
-    return option === undefined ? code : allergenLabel(option);
+    return option === undefined ? code : allergenDisplayName(option, allergenOtherText);
   });
 
   return {
