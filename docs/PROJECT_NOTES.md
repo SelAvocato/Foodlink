@@ -3,7 +3,7 @@
 Living notes for teammates and AI tools. Read this before making changes.
 Keep it short. When a PR changes a decision, a rule or a gotcha below, update this file in the same PR.
 
-Last updated: 2026-12-14
+Last updated: 2026-12-15
 
 ## 1. What FoodLink is
 
@@ -302,6 +302,7 @@ Before opening a PR: lint, typecheck, test and build must pass locally.
 | Dec 14 | Inter is the only font from now on (his decision, for consistency across all pages). Branch chore/inter-only-fonts: `--font-display` in `src/app/globals.css` now points at `--font-sans` (Inter), so every `font-display` class keeps working; the Fraunces wrappers on the login, dashboard and tracking pages and `src/lib/fonts.ts` are removed, so Fraunces is no longer downloaded. Heads-up for Veni and Arwin: `globals.css` is a shared file; screens of yours that use `font-display` now render in Inter and nothing else needs to change. No API, logic or database change. Checked in a browser on a local copy (his report): headings and numbers render sans. Not checked: production, a real phone. Decision: Braylle. |
 | Dec 14 | The tracking page now uses the shared states (branch chore/tracking-use-shared-states). Not found uses `ProblemCard` in amber (tone missing) with a link back to My donations, a load failure uses it in red with Try again, and loading uses `PageSkeleton` labelled Loading donation; the local `ProblemBox` and the hand-built skeleton are gone, and the skeleton no longer carries an `aria-busy` that never clears. `ProblemCard` takes either `onAction` (a button) or `href` (a link), so the wizard's two uses are unchanged. The tracking page and its states no longer render their own nested `main` or gray canvas: they sit white inside the donor shell, like the dashboard and the wizard, and the Donation h1 on the states is gone because the card has its own. The breadcrumb still shows twice (top bar and page); that is a separate PR. No API, logic or database change. Checked in a browser on a local copy (his report): a real donation, not found, and failed with Try again. Not checked: the loading skeleton on the real page, production. Decision: Braylle. |
 | Dec 14 | The donor top bar breadcrumb is now clickable and is the only one from 768 px up (branch feat/donor-topbar-breadcrumb). It uses the shared `Breadcrumb`: Workspace goes to Overview, My donations is a link on a tracking page, and the current page is plain text. The tracking page keeps its own breadcrumb below 768 px only, because the top bar breadcrumb is hidden on phones and the Donations tab goes to Overview. Decision: Braylle. |
+| Dec 15 | The donate wizard photo step is restyled (branch feat/photo-step-redesign): the photo section sits directly on the page with no card, the drop area is the only dashed box, Take photo is green until a photo is chosen and then outline so Screen photo is the single filled button, and the screening outcomes are soft pills in a tinted panel. A labelled "How to take a good photo" link opens a tips dialog (photo-tips-dialog.tsx) with good and avoid drawings; the drawings are placeholders to swap for real photos once the tutorial exists. Rule from now on: fewer boxed or bordered sections across the app. Decision: Braylle. |
 
 ## 10. Open questions
 
@@ -335,4 +336,4 @@ Before opening a PR: lint, typecheck, test and build must pass locally.
 3. Not built yet: notifications screen, messaging, incident reports, audit log viewer, achievements screen, Where Your Food Went, Donate Again, password reset
 4. UI redesign and the panel's asks (GIS map tracking, AI chat bot, native mobile app): not scoped until the updated System Structure arrives
 5. Open reassignment work: support reassignment for ASSIGNED donations and DELIVERED donations with an unfinished report, preserving assignment history
-6. Next: the donor wizard steps (photo, checklist, details, review) in the new look, one PR each
+6. Next: the donor wizard steps (checklist, details, review) in the new look, one PR each
