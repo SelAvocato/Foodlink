@@ -1,10 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type ChangeEvent } from "react";
+import { Camera, CircleAlert } from "lucide-react";
 import { FeedbackBanner } from "@/components/shared/feedback-banner";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
+import { PhotoTipsDialog } from "./photo-tips-dialog";
 import { WizardProgress } from "./wizard-progress";
 import {
   PLACEHOLDER_FOOD_NAME,
@@ -19,6 +21,24 @@ import {
   validatePhotoFile,
 } from "./photo-step-logic";
 import { parsePhotoUrl } from "./resume-logic";
+
+const SCREENING_OUTCOMES = [
+  {
+    name: "Pass",
+    pill: "border-primary/30 bg-(--fl-card) text-primary",
+    text: "You continue to the safety checklist.",
+  },
+  {
+    name: "Review",
+    pill: "border-warning-foreground/20 bg-warning text-warning-foreground",
+    text: "An admin looks at the photo, and you’ll be notified.",
+  },
+  {
+    name: "Flag",
+    pill: "border-danger/20 bg-error text-danger",
+    text: "The donation is rejected, and you see the reason.",
+  },
+];
 
 export type FoodCategoryOption = {
   code: string;
@@ -239,26 +259,32 @@ export function PhotoStep({
     }
   }
 
+  const hasPhoto = photoFile !== null || existingPhotoUrl !== null;
+
   const screenReady = canScreenPhoto({
     hasCategory: chosenCategory !== null,
-    hasPhoto: photoFile !== null || existingPhotoUrl !== null,
+    hasPhoto,
     busy,
     waitingForReview,
   });
 
   return (
-    <div className="flex flex-col gap-8">
+    <div className="flex flex-col gap-10">
       <header>
-        <h1 className="text-3xl font-semibold sm:text-4xl">Donate surplus food</h1>
-        <p className="mt-2 text-sm text-(--fl-muted)">
-          Draft saves at every step · You can resume from My donations → Drafts.
+        <h1 className="text-title font-semibold text-(--fl-ink) sm:text-display">
+          Donate surplus food
+        </h1>
+        <p className="mt-2 text-body text-(--fl-muted)">
+          Your draft saves at every step. Resume it any time from My donations, under Drafts.
         </p>
       </header>
 
-      <WizardProgress currentStep={1} />
+      <div className="my-2">
+        <WizardProgress currentStep={1} />
+      </div>
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_26.5rem]">
-        <section className="rounded-2xl bg-(--fl-card) p-6 sm:p-8">
+        <section>
           {categoriesError ? (
             <FeedbackBanner
               tone="error"
@@ -270,9 +296,9 @@ export function PhotoStep({
             </FeedbackBanner>
           ) : null}
 
-          <h2 className="text-2xl font-semibold">1. Add a clear food photo</h2>
-          <p className="mt-3 text-base text-(--fl-muted)">
-            Show the food and its packaging in good light.
+          <h2 className="text-2xl font-semibold text-(--fl-ink)">Add a clear food photo</h2>
+          <p className="mt-2 text-body text-(--fl-muted)">
+            Show the food and its packaging in good light. <PhotoTipsDialog />
           </p>
 
           <div className="mt-6 flex flex-col gap-2">
@@ -283,7 +309,7 @@ export function PhotoStep({
                 value={categoryCode}
                 onChange={(event) => setCategoryCode(event.target.value)}
                 disabled={categoriesLoading || categoriesError || draftId !== null || busy}
-                className="rounded-sm"
+                className="rounded-xl"
               >
                 <option value="" disabled>
                   Choose a category
@@ -297,7 +323,7 @@ export function PhotoStep({
             </div>
           </div>
 
-          <div className="mt-6 flex min-h-56 flex-col justify-center gap-4 rounded-sm border border-dashed border-(--fl-muted)/40 bg-(--fl-canvas) p-8">
+          <div className="mt-6 flex min-h-56 flex-col items-center justify-center gap-4 rounded-2xl border border-dashed border-(--fl-muted)/50 p-8 text-center">
             {photoUrl !== null ? (
               <>
                 {/* next/image cannot optimize a blob: object URL, so a plain img is required. */}
@@ -305,7 +331,7 @@ export function PhotoStep({
                 <img
                   src={photoUrl}
                   alt="Chosen food photo"
-                  className="mx-auto max-h-72 rounded-sm object-contain"
+                  className="mx-auto max-h-72 rounded-xl object-contain"
                 />
                 <p className="w-full truncate text-center text-sm text-(--fl-muted)">
                   {photoFile?.name}
@@ -318,7 +344,7 @@ export function PhotoStep({
                 <img
                   src={existingPhotoUrl}
                   alt="Saved food photo"
-                  className="mx-auto max-h-72 rounded-sm object-contain"
+                  className="mx-auto max-h-72 rounded-xl object-contain"
                 />
                 <p className="w-full truncate text-center text-sm text-(--fl-muted)">
                   Saved photo
@@ -326,30 +352,31 @@ export function PhotoStep({
               </>
             ) : (
               <>
-                <h3 className="text-2xl font-semibold text-(--fl-primary)">
-                  One photo per donation
-                </h3>
-                <div className="flex flex-col gap-1 text-base text-(--fl-muted)">
-                  <p>Take a photo or choose an image.</p>
-                  <p>JPEG, PNG, WebP · Up to 4 MB</p>
+                <Camera aria-hidden="true" className="size-8 text-primary" />
+                <div className="flex flex-col gap-1">
+                  <h3 className="text-body-lg font-semibold text-(--fl-ink)">One photo per donation</h3>
+                  <p className="text-body text-(--fl-muted)">JPEG, PNG or WebP, up to 4 MB</p>
                 </div>
               </>
             )}
           </div>
 
           {fileError === null ? null : (
-            <p id="photo-error" role="alert" className="mt-3 text-sm text-destructive">
+            <p id="photo-error" role="alert" className="mt-3 flex items-start gap-2 text-body text-danger">
+              <CircleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
               {fileError}
             </p>
           )}
 
           <div
-            className="mt-8 flex flex-wrap gap-4"
+            className="mt-6 flex flex-col gap-3 sm:flex-row"
             aria-describedby={fileError === null ? undefined : "photo-error"}
           >
             <Button
               type="button"
-              className="w-full rounded-sm sm:w-[14.5rem]"
+              size="lg"
+              variant={hasPhoto ? "outline" : undefined}
+              className="w-full rounded-xl sm:w-[14.5rem]"
               disabled={busy}
               onClick={() => cameraInputRef.current?.click()}
             >
@@ -357,8 +384,9 @@ export function PhotoStep({
             </Button>
             <Button
               type="button"
+              size="lg"
               variant="outline"
-              className="w-full rounded-sm sm:w-[14.5rem]"
+              className="w-full rounded-xl sm:w-[14.5rem]"
               disabled={busy}
               onClick={() => uploadInputRef.current?.click()}
             >
@@ -382,17 +410,24 @@ export function PhotoStep({
           </div>
         </section>
 
-        <aside className="rounded-2xl bg-(--fl-success) p-6 sm:p-8">
-          <h2 className="text-xl font-semibold text-(--fl-primary) sm:text-2xl">
-            Independent check 1 of 2
-          </h2>
-          <p className="mt-8 text-base text-(--fl-muted)">What happens next?</p>
-          <ul className="mt-5 flex flex-col gap-4 text-base text-(--fl-muted)">
-            <li>Pass → Continue to checklist</li>
-            <li>Review → An admin reviews the photo; you’ll be notified.</li>
-            <li>Flag → Donation is rejected with a reason.</li>
-            <li>You can retake the photo before screening.</li>
+        <aside className="rounded-2xl bg-success p-6 sm:p-8">
+          <h2 className="text-heading font-semibold text-(--fl-primary)">What happens after screening</h2>
+          <p className="mt-2 text-body text-(--fl-ink)">
+            This is the first of two independent checks. The volunteer’s pickup photo is the second.
+          </p>
+          <ul className="mt-6 flex flex-col gap-4">
+            {SCREENING_OUTCOMES.map((outcome) => (
+              <li key={outcome.name} className="grid grid-cols-[4.5rem_1fr] items-start gap-3">
+                <span
+                  className={`rounded-full border px-3 py-1 text-center text-caption font-semibold ${outcome.pill}`}
+                >
+                  {outcome.name}
+                </span>
+                <span className="text-body text-(--fl-ink)">{outcome.text}</span>
+              </li>
+            ))}
           </ul>
+          <p className="mt-6 text-body text-(--fl-ink)">You can retake the photo before screening.</p>
         </aside>
       </div>
 
@@ -415,11 +450,12 @@ export function PhotoStep({
           type="button"
           disabled={!screenReady}
           onClick={() => void handleScreen()}
-          className="w-full rounded-sm sm:w-[14.5rem]"
+          size="lg"
+          className="w-full rounded-xl sm:w-[14.5rem]"
         >
           {busy ? "Screening…" : "Screen photo"}
         </Button>
-        <p className="text-sm text-(--fl-muted)">
+        <p className="text-body text-(--fl-muted)">
           Add a photo and choose a category to enable screening. AI does not
           guarantee food safety.
         </p>
