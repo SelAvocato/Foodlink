@@ -12,6 +12,7 @@ import {
   DRAFT_LIST_LIMIT,
   listDrafts,
   updateDraft,
+  type DraftAllergen,
   type DraftListRow,
   type DraftStore,
   type DraftTx,
@@ -25,7 +26,7 @@ type StoredDraft = InsertRow & {
   id: string;
   status: DonationStatus;
   deletedAt: Date | null;
-  allergenIds: number[];
+  allergens: DraftAllergen[];
   tagIds: number[];
   createdAt: Date;
   updatedAt: Date;
@@ -108,7 +109,7 @@ class FakeDraftStore implements DraftStore {
             id,
             status: "DRAFT",
             deletedAt: null,
-            allergenIds: [],
+            allergens: [],
             tagIds: [],
             createdAt: new Date(),
             updatedAt: new Date(),
@@ -140,13 +141,15 @@ class FakeDraftStore implements DraftStore {
           this.drafts[index] = { ...current, ...fields };
           return true;
         },
-        replaceAllergens: async (donationId, allergenIds) => {
+        replaceAllergens: async (donationId, allergens) => {
           this.recordWrite();
           if (this.mmBoom) throw new Error("boom");
           const index = this.drafts.findIndex((candidate) => candidate.id === donationId);
           if (index !== -1) {
             const current = this.drafts[index];
-            if (current) this.drafts[index] = { ...current, allergenIds: [...allergenIds] };
+            if (current) {
+              this.drafts[index] = { ...current, allergens: allergens.map((entry) => ({ ...entry })) };
+            }
           }
         },
         replaceDietaryTags: async (donationId, tagIds) => {
@@ -219,10 +222,15 @@ class FakeDraftStore implements DraftStore {
       status: draft.status,
       foodCategoryCode:
         this.categories.find((candidate) => candidate.id === draft.foodCategoryId)?.code ?? "NO_CATEGORY",
-      allergenCodes: draft.allergenIds.flatMap((id) => {
-        const row = this.allergens.find((candidate) => candidate.id === id);
+      allergenCodes: draft.allergens.flatMap((entry) => {
+        const row = this.allergens.find((candidate) => candidate.id === entry.allergenId);
         return row ? [row.code] : [];
       }),
+      allergenOtherText:
+        draft.allergens.find((entry) => {
+          const row = this.allergens.find((candidate) => candidate.id === entry.allergenId);
+          return row?.code === "OTHER";
+        })?.otherText ?? null,
       dietaryTagCodes: draft.tagIds.flatMap((id) => {
         const row = this.tags.find((candidate) => candidate.id === id);
         return row ? [row.code] : [];
@@ -262,7 +270,11 @@ function makeStore(): FakeDraftStore {
     { code: "PACKAGED", id: 2, isActive: true, allowedForIndividuals: true },
     { code: "OLD_CATEGORY", id: 3, isActive: false, allowedForIndividuals: true },
   );
-  store.allergens.push({ id: 11, code: "PEANUTS", isActive: true }, { id: 12, code: "SESAME", isActive: true });
+  store.allergens.push(
+    { id: 11, code: "PEANUTS", isActive: true },
+    { id: 12, code: "SESAME", isActive: true },
+    { id: 13, code: "OTHER", isActive: true },
+  );
   store.tags.push({ id: 21, code: "HALAL", isActive: true }, { id: 22, code: "VEGAN", isActive: true });
   return store;
 }
@@ -307,7 +319,7 @@ function seedDraft(store: FakeDraftStore, overrides: Partial<StoredDraft> = {}):
     portions: 25,
     status: "DRAFT",
     deletedAt: null,
-    allergenIds: [],
+    allergens: [],
     tagIds: [],
     createdAt: new Date("2026-11-01T00:00:00.000Z"),
     updatedAt: new Date("2026-11-01T00:00:00.000Z"),
@@ -334,6 +346,12 @@ const createRefusalCases: CreateRefusalCase[] = [
   ["an unknown category", () => DONOR_ID, { foodCategoryCode: "NOPE" }, "UNKNOWN_CATEGORY"],
   ["an inactive category", () => DONOR_ID, { foodCategoryCode: "OLD_CATEGORY" }, "UNKNOWN_CATEGORY"],
   ["an unknown allergen", () => DONOR_ID, { allergenCodes: ["SOY"] }, "UNKNOWN_ALLERGEN"],
+  [
+    "the Other allergen without a description",
+    () => DONOR_ID,
+    { allergenCodes: ["OTHER"] },
+    "ALLERGEN_OTHER_TEXT_REQUIRED",
+  ],
   ["an unknown dietary tag", () => DONOR_ID, { dietaryTagCodes: ["KOSHER"] }, "UNKNOWN_DIETARY_TAG"],
   [
     "a donor that is not ACTIVE",
@@ -386,7 +404,7 @@ describe("createDraft", () => {
       description: "From today's lunch service",
       portions: 25,
       status: "DRAFT",
-      allergenIds: [11],
+      allergens: [{ allergenId: 11, otherText: null }],
       tagIds: [21],
     });
     expect(store.drafts[0]?.deletedAt).toBeNull();
@@ -430,6 +448,37 @@ describe("createDraft", () => {
     expectNoWrites(store);
   });
 
+  it("stores the Other text on the OTHER row and null on the rest", async () => {
+    const store = makeStore();
+
+    const result = await createDraft(
+      { store },
+      {
+        donorId: DONOR_ID,
+        input: createInput({ allergenCodes: ["OTHER", "PEANUTS"], allergenOtherText: "  Lupin  " }),
+      },
+    );
+    expect(result.ok).toBe(true);
+    expect(store.drafts[0]?.allergens).toEqual([
+      { allergenId: 11, otherText: null },
+      { allergenId: 13, otherText: "Lupin" },
+    ]);
+  });
+
+  it("drops the Other text when OTHER is not among the codes", async () => {
+    const store = makeStore();
+
+    const result = await createDraft(
+      { store },
+      {
+        donorId: DONOR_ID,
+        input: createInput({ allergenCodes: ["PEANUTS"], allergenOtherText: "Lupin" }),
+      },
+    );
+    expect(result.ok).toBe(true);
+    expect(store.drafts[0]?.allergens).toEqual([{ allergenId: 11, otherText: null }]);
+  });
+
   it("rolls back the draft insert when the M:M write fails and rethrows", async () => {
     const store = makeStore();
     store.mmBoom = true;
@@ -464,7 +513,7 @@ describe("updateDraft", () => {
 
   it("replaces allergens when sent, clears them with [] and leaves them alone when absent", async () => {
     const store = makeStore();
-    seedDraft(store, { allergenIds: [11] });
+    seedDraft(store, { allergens: [{ allergenId: 11, otherText: null }] });
 
     let result = await updateDraft({ store }, {
       donorId: DONOR_ID,
@@ -472,7 +521,7 @@ describe("updateDraft", () => {
       input: updateInput({ portions: 30 }),
     });
     expect(result).toEqual({ ok: true });
-    expect(store.drafts[0]?.allergenIds).toEqual([11]);
+    expect(store.drafts[0]?.allergens).toEqual([{ allergenId: 11, otherText: null }]);
 
     result = await updateDraft({ store }, {
       donorId: DONOR_ID,
@@ -480,7 +529,7 @@ describe("updateDraft", () => {
       input: updateInput({ allergenCodes: ["SESAME"] }),
     });
     expect(result).toEqual({ ok: true });
-    expect(store.drafts[0]?.allergenIds).toEqual([12]);
+    expect(store.drafts[0]?.allergens).toEqual([{ allergenId: 12, otherText: null }]);
 
     result = await updateDraft({ store }, {
       donorId: DONOR_ID,
@@ -488,7 +537,52 @@ describe("updateDraft", () => {
       input: updateInput({ allergenCodes: [] }),
     });
     expect(result).toEqual({ ok: true });
-    expect(store.drafts[0]?.allergenIds).toEqual([]);
+    expect(store.drafts[0]?.allergens).toEqual([]);
+  });
+
+  it("stores the Other text when OTHER replaces the set", async () => {
+    const store = makeStore();
+    seedDraft(store, { allergens: [{ allergenId: 11, otherText: null }] });
+
+    const result = await updateDraft({ store }, {
+      donorId: DONOR_ID,
+      donationId: "draft-1",
+      input: updateInput({ allergenCodes: ["OTHER"], allergenOtherText: "  Lupin  " }),
+    });
+
+    expect(result).toEqual({ ok: true });
+    expect(store.drafts[0]?.allergens).toEqual([{ allergenId: 13, otherText: "Lupin" }]);
+  });
+
+  it("drops the Other text when the update does not include OTHER", async () => {
+    const store = makeStore();
+    seedDraft(store, { allergens: [{ allergenId: 13, otherText: "Lupin" }] });
+
+    const result = await updateDraft({ store }, {
+      donorId: DONOR_ID,
+      donationId: "draft-1",
+      input: updateInput({ allergenCodes: ["PEANUTS"], allergenOtherText: "Lupin" }),
+    });
+
+    expect(result).toEqual({ ok: true });
+    expect(store.drafts[0]?.allergens).toEqual([{ allergenId: 11, otherText: null }]);
+  });
+
+  it("refuses OTHER without a description before any write", async () => {
+    const store = makeStore();
+    seedDraft(store, { allergens: [{ allergenId: 11, otherText: null }] });
+    const before = store.drafts[0];
+
+    const result = await updateDraft({ store }, {
+      donorId: DONOR_ID,
+      donationId: "draft-1",
+      input: updateInput({ allergenCodes: ["OTHER"] }),
+    });
+
+    expect(result).toEqual({ ok: false, error: "ALLERGEN_OTHER_TEXT_REQUIRED" });
+    // The fake replaces a row on write, so the same identity proves nothing was written.
+    expect(store.drafts[0]).toBe(before);
+    expect(store.drafts[0]?.allergens).toEqual([{ allergenId: 11, otherText: null }]);
   });
 
   it("edits name and portions while SCREENED", async () => {
@@ -608,7 +702,7 @@ describe("updateDraft", () => {
 
   it("returns NOT_EDITABLE when the conditional update loses the race, writing nothing else", async () => {
     const store = makeStore();
-    seedDraft(store, { allergenIds: [11] });
+    seedDraft(store, { allergens: [{ allergenId: 11, otherText: null }] });
     store.updateRace = true;
 
     const result = await updateDraft({ store }, {
@@ -618,7 +712,7 @@ describe("updateDraft", () => {
     });
     expect(result).toEqual({ ok: false, error: "NOT_EDITABLE" });
     expect(store.drafts[0]?.foodName).toBe("Chicken adobo");
-    expect(store.drafts[0]?.allergenIds).toEqual([11]);
+    expect(store.drafts[0]?.allergens).toEqual([{ allergenId: 11, otherText: null }]);
     expect(store.statusWrites).toHaveLength(0);
   });
 
@@ -868,7 +962,7 @@ describe("listDrafts", () => {
     seedDraft(store, {
       id: "draft-1",
       description: "From today's lunch service",
-      allergenIds: [11],
+      allergens: [{ allergenId: 13, otherText: "Lupin" }],
       tagIds: [21],
       updatedAt: new Date("2026-11-05T00:00:00.000Z"),
     });
@@ -883,7 +977,8 @@ describe("listDrafts", () => {
         portions: 25,
         status: "DRAFT",
         foodCategoryCode: "COOKED_MEALS",
-        allergenCodes: ["PEANUTS"],
+        allergenCodes: ["OTHER"],
+        allergenOtherText: "Lupin",
         dietaryTagCodes: ["HALAL"],
         createdAt: new Date("2026-11-01T00:00:00.000Z"),
         updatedAt: new Date("2026-11-05T00:00:00.000Z"),
@@ -892,6 +987,16 @@ describe("listDrafts", () => {
     expect(drafts[0]).not.toHaveProperty("donorId");
     expect(drafts[0]).not.toHaveProperty("deletedAt");
     expect(drafts[0]).not.toHaveProperty("foodCategoryId");
+  });
+
+  it("returns a null allergenOtherText when the draft has no Other text", async () => {
+    const store = makeStore();
+    seedDraft(store, { allergens: [{ allergenId: 11, otherText: null }] });
+
+    const drafts = await listDrafts({ store }, { donorId: DONOR_ID });
+
+    expect(drafts[0]?.allergenCodes).toEqual(["PEANUTS"]);
+    expect(drafts[0]?.allergenOtherText).toBeNull();
   });
 
   it("reads without opening a transaction", async () => {

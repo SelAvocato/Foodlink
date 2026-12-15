@@ -1,6 +1,6 @@
 import { DonationStatus } from "@/contracts/enums";
 import { prisma } from "@/server/db";
-import { DRAFT_LIST_LIMIT, type DraftListRow, type DraftStore, type DraftTx } from "./donation-drafts";
+import { DRAFT_LIST_LIMIT, OTHER_ALLERGEN_CODE, type DraftListRow, type DraftStore, type DraftTx } from "./donation-drafts";
 
 type DraftLockRow = { donor_id: string; status: string; food_category_id: number };
 
@@ -91,11 +91,15 @@ function createTransactionAdapter(tx: typeof prisma): DraftTx {
       });
       return updated.count === 1;
     },
-    async replaceAllergens(donationId, allergenIds) {
+    async replaceAllergens(donationId, allergens) {
       await tx.donation_allergens.deleteMany({ where: { donation_id: donationId } });
-      if (allergenIds.length > 0) {
+      if (allergens.length > 0) {
         await tx.donation_allergens.createMany({
-          data: allergenIds.map((allergen_id) => ({ donation_id: donationId, allergen_id })),
+          data: allergens.map((entry) => ({
+            donation_id: donationId,
+            allergen_id: entry.allergenId,
+            other_text: entry.otherText,
+          })),
         });
       }
     },
@@ -157,7 +161,7 @@ export const prismaDraftStore: DraftStore = {
         created_at: true,
         updated_at: true,
         food_categories: { select: { code: true } },
-        donation_allergens: { select: { allergens: { select: { code: true } } } },
+        donation_allergens: { select: { other_text: true, allergens: { select: { code: true } } } },
         donation_dietary_tags: { select: { dietary_tags: { select: { code: true } } } },
       },
     });
@@ -171,6 +175,8 @@ export const prismaDraftStore: DraftStore = {
       status: donation.status,
       foodCategoryCode: donation.food_categories.code,
       allergenCodes: donation.donation_allergens.map((row) => row.allergens.code),
+      allergenOtherText:
+        donation.donation_allergens.find((row) => row.allergens.code === OTHER_ALLERGEN_CODE)?.other_text ?? null,
       dietaryTagCodes: donation.donation_dietary_tags.map((row) => row.dietary_tags.code),
       deletedAt: donation.deleted_at,
       createdAt: donation.created_at,

@@ -1,10 +1,19 @@
 import { DonationStatus } from "@/contracts/enums";
 import type { AccountStatus, DonorType, Role } from "@/contracts/enums";
 import type { CreateDraftInput, UpdateDraftInput } from "@/contracts/donation-draft";
+import { cleanOtherText } from "@/lib/other-text";
 import { safeErrorSummary } from "@/lib/safe-error";
 import type { Storage } from "@/lib/storage";
 
 const EDITABLE_STATUSES = [DonationStatus.DRAFT, DonationStatus.SCREENED] as const;
+
+/** The allergens row that needs a typed description. */
+export const OTHER_ALLERGEN_CODE = "OTHER";
+
+export interface DraftAllergen {
+  allergenId: number;
+  otherText: string | null;
+}
 
 export interface DraftFields {
   foodName?: string;
@@ -28,7 +37,7 @@ export interface DraftTx {
   }): Promise<{ id: string }>;
   getDraft(id: string): Promise<{ donorId: string; status: DonationStatus; foodCategoryId: number } | null>;
   updateDraft(id: string, donorId: string, allowedStatuses: readonly DonationStatus[], fields: DraftFields): Promise<boolean>;
-  replaceAllergens(donationId: string, allergenIds: number[]): Promise<void>;
+  replaceAllergens(donationId: string, allergens: DraftAllergen[]): Promise<void>;
   replaceDietaryTags(donationId: string, tagIds: number[]): Promise<void>;
   softDeleteDraft(id: string, donorId: string, allowedStatuses: readonly DonationStatus[]): Promise<boolean>;
   /** Retires the donation's active FOOD_PHOTO rows and returns their storage keys (empty if none). */
@@ -45,6 +54,7 @@ export interface DraftListRow {
   status: DonationStatus;
   foodCategoryCode: string;
   allergenCodes: string[];
+  allergenOtherText: string | null;
   dietaryTagCodes: string[];
   deletedAt: Date | null;
   createdAt: Date;
@@ -60,6 +70,7 @@ export interface DraftListItem {
   status: DonationStatus;
   foodCategoryCode: string;
   allergenCodes: string[];
+  allergenOtherText: string | null;
   dietaryTagCodes: string[];
   createdAt: Date;
   updatedAt: Date;
@@ -80,7 +91,13 @@ export type CreateDraftResult =
   | { ok: true; donationId: string }
   | {
       ok: false;
-      error: "DONOR_NOT_ACTIVE" | "UNKNOWN_CATEGORY" | "CATEGORY_NOT_ALLOWED" | "UNKNOWN_ALLERGEN" | "UNKNOWN_DIETARY_TAG";
+      error:
+        | "DONOR_NOT_ACTIVE"
+        | "UNKNOWN_CATEGORY"
+        | "CATEGORY_NOT_ALLOWED"
+        | "UNKNOWN_ALLERGEN"
+        | "ALLERGEN_OTHER_TEXT_REQUIRED"
+        | "UNKNOWN_DIETARY_TAG";
     };
 
 export type UpdateDraftResult =
@@ -94,6 +111,7 @@ export type UpdateDraftResult =
         | "UNKNOWN_CATEGORY"
         | "CATEGORY_NOT_ALLOWED"
         | "UNKNOWN_ALLERGEN"
+        | "ALLERGEN_OTHER_TEXT_REQUIRED"
         | "UNKNOWN_DIETARY_TAG";
     };
 
@@ -119,12 +137,31 @@ async function resolveCodes(
   tx: DraftTx,
   kind: "allergen" | "dietaryTag",
   codes: string[],
-): Promise<{ ok: true; ids: number[] } | { ok: false; error: "UNKNOWN_ALLERGEN" | "UNKNOWN_DIETARY_TAG" }> {
+): Promise<
+  | { ok: true; rows: { id: number; code: string }[] }
+  | { ok: false; error: "UNKNOWN_ALLERGEN" | "UNKNOWN_DIETARY_TAG" }
+> {
   const rows = kind === "allergen" ? await tx.getAllergens(codes) : await tx.getDietaryTags(codes);
   if (rows.length !== codes.length) {
     return { ok: false, error: kind === "allergen" ? "UNKNOWN_ALLERGEN" : "UNKNOWN_DIETARY_TAG" };
   }
-  return { ok: true, ids: rows.map((row) => row.id) };
+  return { ok: true, rows };
+}
+
+/** The typed text rides only on the OTHER row; text sent with other codes is dropped. */
+function toAllergenEntries(
+  rows: { id: number; code: string }[],
+  otherText: string | null,
+): DraftAllergen[] {
+  return rows.map((row) => ({
+    allergenId: row.id,
+    otherText: row.code === OTHER_ALLERGEN_CODE ? otherText : null,
+  }));
+}
+
+/** OTHER needs the typed text; nothing is written when it is missing. */
+function missingOtherText(rows: { code: string }[], otherText: string | null): boolean {
+  return rows.some((row) => row.code === OTHER_ALLERGEN_CODE) && otherText === null;
 }
 
 function assertCategoryAllowed(
@@ -155,17 +192,21 @@ export async function createDraft(
     const categoryCheck = assertCategoryAllowed(donor.donorType, category);
     if (!categoryCheck.ok) return categoryCheck;
 
-    let allergenIds: number[] = [];
+    let allergens: DraftAllergen[] = [];
     if (input.allergenCodes) {
       const resolved = await resolveCodes(tx, "allergen", input.allergenCodes);
       if (!resolved.ok) return resolved;
-      allergenIds = resolved.ids;
+      const otherText = cleanOtherText(input.allergenOtherText);
+      if (missingOtherText(resolved.rows, otherText)) {
+        return { ok: false, error: "ALLERGEN_OTHER_TEXT_REQUIRED" };
+      }
+      allergens = toAllergenEntries(resolved.rows, otherText);
     }
     let dietaryTagIds: number[] = [];
     if (input.dietaryTagCodes) {
       const resolved = await resolveCodes(tx, "dietaryTag", input.dietaryTagCodes);
       if (!resolved.ok) return resolved;
-      dietaryTagIds = resolved.ids;
+      dietaryTagIds = resolved.rows.map((row) => row.id);
     }
 
     const { id: donationId } = await tx.insertDraft({
@@ -175,7 +216,7 @@ export async function createDraft(
       description: input.description ?? null,
       portions: input.portions,
     });
-    if (input.allergenCodes) await tx.replaceAllergens(donationId, allergenIds);
+    if (input.allergenCodes) await tx.replaceAllergens(donationId, allergens);
     if (input.dietaryTagCodes) await tx.replaceDietaryTags(donationId, dietaryTagIds);
 
     return { ok: true, donationId };
@@ -196,17 +237,21 @@ export async function updateDraft(
     }
 
     // Resolve every code before the first write so a refusal writes nothing.
-    let allergenIds: number[] | null = null;
+    let allergens: DraftAllergen[] | null = null;
     if (input.allergenCodes) {
       const resolved = await resolveCodes(tx, "allergen", input.allergenCodes);
       if (!resolved.ok) return resolved;
-      allergenIds = resolved.ids;
+      const otherText = cleanOtherText(input.allergenOtherText);
+      if (missingOtherText(resolved.rows, otherText)) {
+        return { ok: false, error: "ALLERGEN_OTHER_TEXT_REQUIRED" };
+      }
+      allergens = toAllergenEntries(resolved.rows, otherText);
     }
     let dietaryTagIds: number[] | null = null;
     if (input.dietaryTagCodes) {
       const resolved = await resolveCodes(tx, "dietaryTag", input.dietaryTagCodes);
       if (!resolved.ok) return resolved;
-      dietaryTagIds = resolved.ids;
+      dietaryTagIds = resolved.rows.map((row) => row.id);
     }
 
     const fields: DraftFields = {};
@@ -231,7 +276,7 @@ export async function updateDraft(
       const moved = await tx.updateDraft(donationId, donorId, EDITABLE_STATUSES, fields);
       if (!moved) return { ok: false, error: "NOT_EDITABLE" };
     }
-    if (allergenIds !== null) await tx.replaceAllergens(donationId, allergenIds);
+    if (allergens !== null) await tx.replaceAllergens(donationId, allergens);
     if (dietaryTagIds !== null) await tx.replaceDietaryTags(donationId, dietaryTagIds);
 
     return { ok: true };
@@ -297,6 +342,7 @@ export async function listDrafts(
       status: row.status,
       foodCategoryCode: row.foodCategoryCode,
       allergenCodes: [...row.allergenCodes],
+      allergenOtherText: row.allergenOtherText,
       dietaryTagCodes: [...row.dietaryTagCodes],
       createdAt: row.createdAt,
       updatedAt: row.updatedAt,

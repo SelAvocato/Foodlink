@@ -163,6 +163,7 @@ describe("PATCH /api/donor/drafts/[id]", () => {
     ["CATEGORY_LOCKED", 409],
     ["UNKNOWN_CATEGORY", 422],
     ["UNKNOWN_ALLERGEN", 422],
+    ["ALLERGEN_OTHER_TEXT_REQUIRED", 422],
     ["UNKNOWN_DIETARY_TAG", 422],
     ["CATEGORY_NOT_ALLOWED", 422],
   ] as const)("answers %s with status %i", async (error, status) => {
@@ -174,6 +175,18 @@ describe("PATCH /api/donor/drafts/[id]", () => {
     const body = await res.json();
     expect(body.error).toBe(error);
     expect(typeof body.message).toBe("string");
+  });
+
+  it("explains how to fix a missing Other allergen description", async () => {
+    vi.mocked(updateDraft).mockResolvedValue({ ok: false, error: "ALLERGEN_OTHER_TEXT_REQUIRED" });
+
+    const res = await patch(VALID_ID, JSON.stringify({ allergenCodes: ["OTHER"] }));
+
+    expect(res.status).toBe(422);
+    expect(await res.json()).toEqual({
+      error: "ALLERGEN_OTHER_TEXT_REQUIRED",
+      message: "Describe the allergen (up to 120 characters).",
+    });
   });
 
   it("answers 404 when the draft belongs to another donor", async () => {
