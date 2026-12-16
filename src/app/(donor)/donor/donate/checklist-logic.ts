@@ -3,6 +3,7 @@ import { StorageCondition } from "@/contracts/enums";
 import { SHELF_LIFE_MESSAGE, isConsumeByTooSoon } from "@/lib/min-shelf-life";
 import { isSealedFoodCategory } from "@/lib/sealed-food";
 import { STORAGE_OTHER_TEXT_MAX } from "@/lib/storage-condition";
+import { ALLERGEN_OTHER_TEXT_MAX } from "@/lib/other-text";
 import { messageForError } from "./photo-step-logic";
 
 /** One entry of the food-options allergen list the wizard already fetched. */
@@ -24,6 +25,8 @@ export type ChecklistForm = {
   storageOtherText: string;
   storageTemperature: string;
   allergenCodes: string[];
+  /** The typed description behind the Other allergen; empty unless Other is ticked. */
+  allergenOtherText: string;
   noneSelected: boolean;
   packagingIntact: boolean;
   notCustomerPlateLeftovers: boolean;
@@ -49,6 +52,12 @@ const storageConditionSchema = z.enum(StorageCondition);
 
 /** Shown when Other is chosen without a description; the server uses the same words. */
 export const STORAGE_OTHER_MESSAGE = `Describe the storage condition (up to ${STORAGE_OTHER_TEXT_MAX} characters).`;
+
+/** The code of the allergens row that needs a typed description. */
+export const OTHER_ALLERGEN_CODE = "OTHER";
+
+/** Shown when the Other allergen is ticked without a description; the server uses the same words. */
+export const ALLERGEN_OTHER_MESSAGE = `Describe the allergen (up to ${ALLERGEN_OTHER_TEXT_MAX} characters).`;
 
 /** Storage answers are asked for cooked meals (the category flag) and for sealed food (a team rule). */
 export function showsStorageFields(flags: ChecklistFlags): boolean {
@@ -160,6 +169,7 @@ export function toggleAllergen(form: ChecklistForm, code: string): ChecklistForm
     allergenCodes: already
       ? form.allergenCodes.filter((entry) => entry !== code)
       : [...form.allergenCodes, code],
+    allergenOtherText: already && code === OTHER_ALLERGEN_CODE ? "" : form.allergenOtherText,
     noneSelected: already ? form.noneSelected : false,
   };
 }
@@ -167,13 +177,14 @@ export function toggleAllergen(form: ChecklistForm, code: string): ChecklistForm
 /** Ticking None clears every allergen; unticking it leaves the (empty) list alone. */
 export function toggleNone(form: ChecklistForm): ChecklistForm {
   if (form.noneSelected) return { ...form, noneSelected: false };
-  return { ...form, noneSelected: true, allergenCodes: [] };
+  return { ...form, noneSelected: true, allergenCodes: [], allergenOtherText: "" };
 }
 
 /** The saved answers as the form shows them; no row is an empty form. */
 export function deriveInitialForm(input: {
   checklist: ChecklistView | null;
   allergenCodes: string[];
+  allergenOtherText?: string;
 }): ChecklistForm {
   const { checklist, allergenCodes } = input;
   return {
@@ -186,6 +197,9 @@ export function deriveInitialForm(input: {
         ? ""
         : String(checklist.storageTemperatureC),
     allergenCodes: [...allergenCodes],
+    allergenOtherText: allergenCodes.includes(OTHER_ALLERGEN_CODE)
+      ? (input.allergenOtherText ?? "")
+      : "",
     // Confirmed with nothing ticked is how the database records "None": the
     // confirmation is true even when there are no allergens at all.
     noneSelected: checklist?.allergensConfirmed === true && allergenCodes.length === 0,
@@ -223,6 +237,7 @@ const CHECKLIST_ERROR_MESSAGES: Record<string, string> = {
   CONSUME_BY_NOT_AFTER_PICKUP_END: "The consume-by time must be after the pickup window ends.",
   CONSUME_BY_TOO_SOON: SHELF_LIFE_MESSAGE,
   STORAGE_OTHER_TEXT_REQUIRED: STORAGE_OTHER_MESSAGE,
+  ALLERGEN_OTHER_TEXT_REQUIRED: ALLERGEN_OTHER_MESSAGE,
 };
 
 /** Messages come from the code only; an unknown code or none at all is the generic one. */
@@ -299,6 +314,7 @@ export function allergenLabel(allergen: AllergenOption): string {
 const draftEntrySchema = z.looseObject({
   id: z.string(),
   allergenCodes: z.array(z.string()),
+  allergenOtherText: z.string().nullable().optional(),
 });
 
 const draftsEnvelopeSchema = z.looseObject({ drafts: z.array(z.unknown()) });
@@ -319,4 +335,45 @@ export function allergenCodesFromDraftList(body: unknown, id: string): string[] 
     return [...parsed.data.allergenCodes];
   }
   return null;
+}
+
+/**
+ * The typed Other allergen description of a resumed draft, from the same drafts
+ * list. "" when the entry has none: a draft saved before the field existed
+ * simply shows an empty field.
+ */
+export function allergenOtherTextFromDraftList(body: unknown, id: string): string {
+  const envelope = draftsEnvelopeSchema.safeParse(body);
+  if (!envelope.success) return "";
+  for (const entry of envelope.data.drafts) {
+    const parsed = draftEntrySchema.safeParse(entry);
+    if (!parsed.success || parsed.data.id !== id) continue;
+    return parsed.data.allergenOtherText ?? "";
+  }
+  return "";
+}
+
+/** The checkbox label stays "Other allergen"; the review line shows what was typed. */
+export function allergenDisplayName(allergen: AllergenOption, otherText: string): string {
+  const text = otherText.trim();
+  if (allergen.code === OTHER_ALLERGEN_CODE && text !== "") return `Other: ${text}`;
+  return allergenLabel(allergen);
+}
+
+/** Other ticked without a description: the message for under the field, or null when it passes. */
+export function allergenOtherMessage(form: ChecklistForm): string | null {
+  if (!form.allergenCodes.includes(OTHER_ALLERGEN_CODE)) return null;
+  return form.allergenOtherText.trim() === "" ? ALLERGEN_OTHER_MESSAGE : null;
+}
+
+/** The draft PATCH body: the text travels with the codes and only while Other is ticked. */
+export function allergenDraftBody(form: ChecklistForm): {
+  allergenCodes: string[];
+  allergenOtherText?: string;
+} {
+  const allergenCodes = [...form.allergenCodes];
+  const text = form.allergenOtherText.trim();
+  return allergenCodes.includes(OTHER_ALLERGEN_CODE) && text !== ""
+    ? { allergenCodes, allergenOtherText: text }
+    : { allergenCodes };
 }

@@ -11,7 +11,10 @@ import { ChecklistHelpDialog } from "./checklist-help-dialog";
 import { DateTimeField } from "./date-time-field";
 import { errorCodeFrom } from "./photo-step-logic";
 import {
+  allergenDraftBody,
   allergenLabel,
+  allergenOtherMessage,
+  OTHER_ALLERGEN_CODE,
   buildChecklistBody,
   deriveInitialForm,
   missingMessages,
@@ -29,6 +32,7 @@ import {
   type ChecklistLoad,
 } from "./checklist-logic";
 import { STORAGE_OTHER_TEXT_MAX } from "@/lib/storage-condition";
+import { ALLERGEN_OTHER_TEXT_MAX } from "@/lib/other-text";
 import { WizardProgress } from "./wizard-progress";
 
 const STORAGE_CONDITIONS = [
@@ -48,9 +52,11 @@ type ChecklistStepProps = {
   donationId: string;
   /** The allergens the resumed draft already has; a fresh pass starts with none. */
   initialAllergenCodes: string[];
+  /** The typed Other allergen description the resumed draft already has. */
+  initialAllergenOtherText: string;
   allergens: AllergenOption[];
   /** Opens the details step; only a complete save calls it, with the allergens it just sent. */
-  onComplete: (allergenCodes: string[]) => void;
+  onComplete: (allergenCodes: string[], allergenOtherText: string) => void;
 };
 
 type SaveOutcome =
@@ -91,11 +97,15 @@ export function ChecklistStep({
   requiresStorageInfo,
   donationId,
   initialAllergenCodes,
+  initialAllergenOtherText,
   allergens,
   onComplete,
 }: ChecklistStepProps) {
   const [form, setForm] = useState<ChecklistForm>(() =>
-    deriveInitialForm({ checklist: null, allergenCodes: initialAllergenCodes }),
+    deriveInitialForm({ checklist: null,
+      allergenCodes: initialAllergenCodes,
+      allergenOtherText: initialAllergenOtherText,
+    }),
   );
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
@@ -106,6 +116,8 @@ export function ChecklistStep({
   const [consumeByError, setConsumeByError] = useState<string | null>(null);
   // The Other description refusal sits under its own field.
   const [storageOtherError, setStorageOtherError] = useState<string | null>(null);
+  // The Other allergen description refusal sits under its own field.
+  const [allergenOtherError, setAllergenOtherError] = useState<string | null>(null);
   const flags = { requiresPreparedTime, requiresStorageInfo, categoryCode };
   const showsStorage = showsStorageFields(flags);
   const temperatureLabel = !showsStorage
@@ -135,12 +147,15 @@ export function ChecklistStep({
         return;
       }
       setForm(
-        deriveInitialForm({ checklist: result.checklist, allergenCodes: initialAllergenCodes }),
+        deriveInitialForm({ checklist: result.checklist,
+          allergenCodes: initialAllergenCodes,
+          allergenOtherText: initialAllergenOtherText,
+        }),
       );
       setLoadError(false);
       setLoading(false);
     },
-    [initialAllergenCodes],
+    [initialAllergenCodes, initialAllergenOtherText],
   );
 
   // Fetching and applying stay separate so the effect never calls setState
@@ -173,18 +188,21 @@ export function ChecklistStep({
     // Checked first: a refused checklist must not even patch the allergens.
     const shelfLife = shelfLifeMessage(form, categoryCode, new Date());
     const storageOther = storageOtherMessage(form, flags);
+    const allergenOther = allergenOtherMessage(form);
     setConsumeByError(shelfLife);
     setStorageOtherError(storageOther);
-    if (shelfLife !== null || storageOther !== null) return;
+    setAllergenOtherError(allergenOther);
+    if (shelfLife !== null || storageOther !== null || allergenOther !== null) return;
     // Captured before the first await: what the PATCH sends is what the wizard keeps.
-    const allergenCodes = [...form.allergenCodes];
+    const draftBody = allergenDraftBody(form);
+    const allergenCodes = draftBody.allergenCodes;
     setSaving(true);
     setOutcome(null);
     try {
       const patched = await fetch(`/api/donor/drafts/${donationId}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ allergenCodes }),
+        body: JSON.stringify(draftBody),
       });
       if (!patched.ok) {
         setSaved(false);
@@ -222,7 +240,7 @@ export function ChecklistStep({
       setSaved(true);
       // The details step is the next one; only a complete checklist opens it.
       if (parsed.complete) {
-        onComplete(allergenCodes);
+        onComplete(allergenCodes, draftBody.allergenOtherText ?? "");
         return;
       }
       setOutcome({ kind: "incomplete", missing: parsed.missing });
@@ -423,10 +441,10 @@ export function ChecklistStep({
                   <p id="allergen-hint" className="mt-1 text-body text-(--fl-muted)">
                     Tick every allergen that applies, or choose None.
                   </p>
-                  <div className="mt-4 grid gap-x-8 gap-y-1 sm:grid-cols-2">
+                  <div className="mt-4 grid items-start gap-x-8 gap-y-1 sm:grid-cols-2">
                     {allergens.map((allergen) => (
+                      <div key={allergen.code}>
                       <label
-                        key={allergen.code}
                         htmlFor={`allergen-${allergen.code}`}
                         className="flex min-h-11 cursor-pointer items-center gap-3 rounded-lg text-body-lg text-(--fl-ink)"
                       >
@@ -442,6 +460,36 @@ export function ChecklistStep({
                         />
                         {allergenLabel(allergen)}
                       </label>
+                      {allergen.code === OTHER_ALLERGEN_CODE &&
+                      form.allergenCodes.includes(OTHER_ALLERGEN_CODE) ? (
+                        <div className="mb-2 mt-1 max-w-80">
+                          <Input
+                            aria-label="Describe the allergen"
+                            aria-required="true"
+                            aria-invalid={allergenOtherError !== null}
+                            aria-describedby={
+                              allergenOtherError !== null ? "allergen-other-error" : undefined
+                            }
+                            className={allergenOtherError !== null ? "border-danger" : undefined}
+                            maxLength={ALLERGEN_OTHER_TEXT_MAX}
+                            value={form.allergenOtherText}
+                            disabled={fieldsDisabled}
+                            onChange={(event) => {
+                              setAllergenOtherError(null);
+                              updateForm((current) => ({
+                                ...current,
+                                allergenOtherText: event.target.value,
+                              }));
+                            }}
+                          />
+                          {allergenOtherError !== null ? (
+                            <p id="allergen-other-error" className="mt-1 text-body text-danger">
+                              {allergenOtherError}
+                            </p>
+                          ) : null}
+                        </div>
+                      ) : null}
+                      </div>
                     ))}
                     <label
                       htmlFor="allergen-none"

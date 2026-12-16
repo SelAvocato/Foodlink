@@ -163,7 +163,11 @@ RETURNS jsonb LANGUAGE sql STABLE AS $$
       'completed_at', sc.completed_at
     ) END,
     'allergens', COALESCE((
-      SELECT jsonb_agg(al.name ORDER BY al.name)
+      SELECT jsonb_agg(
+        CASE WHEN al.code = 'OTHER' AND da.other_text IS NOT NULL
+             THEN 'Other: ' || da.other_text
+             ELSE al.name END
+        ORDER BY al.name)
       FROM donation_allergens da JOIN allergens al ON al.id = da.allergen_id
       WHERE da.donation_id = d.id
     ), '[]'::jsonb),

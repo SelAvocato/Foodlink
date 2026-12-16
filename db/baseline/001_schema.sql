@@ -354,7 +354,11 @@ CREATE TABLE donation_safety_checklists (
 CREATE TABLE donation_allergens (
   donation_id uuid NOT NULL REFERENCES donations(id) ON DELETE CASCADE,
   allergen_id smallint NOT NULL REFERENCES allergens(id) ON DELETE RESTRICT,
-  PRIMARY KEY (donation_id, allergen_id)
+  other_text  varchar(120),  -- typed description when the allergen is OTHER
+  PRIMARY KEY (donation_id, allergen_id),
+  CONSTRAINT donation_allergens_other_text CHECK (
+    other_text IS NULL OR (other_text = btrim(other_text) AND char_length(other_text) BETWEEN 1 AND 120)
+  )
 );
 
 -- M:M donations <-> dietary_tags (donor-declared, not verified)

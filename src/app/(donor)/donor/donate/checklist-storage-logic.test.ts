@@ -17,6 +17,7 @@ const form: ChecklistForm = {
   storageOtherText: "",
   storageTemperature: "",
   allergenCodes: [],
+  allergenOtherText: "",
   noneSelected: true,
   packagingIntact: true,
   notCustomerPlateLeftovers: true,

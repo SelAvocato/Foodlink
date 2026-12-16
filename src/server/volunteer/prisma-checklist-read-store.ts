@@ -59,7 +59,11 @@ export const prismaChecklistReadStore: ChecklistReadStore = {
   async readAllergenNames(donationId) {
     if (!UUID_PATTERN.test(donationId)) return [];
     const rows = await prisma.$queryRaw<{ name: string }[]>`
-      SELECT al.name
+      SELECT CASE
+               WHEN al.code = 'OTHER' AND da.other_text IS NOT NULL
+               THEN 'Other: ' || da.other_text
+               ELSE al.name
+             END AS name
       FROM donation_allergens da
       JOIN allergens al ON al.id = da.allergen_id
       WHERE da.donation_id = ${donationId}::uuid

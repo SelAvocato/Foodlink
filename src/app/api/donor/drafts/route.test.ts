@@ -125,6 +125,7 @@ describe("POST /api/donor/drafts", () => {
     ["DONOR_NOT_ACTIVE", 403],
     ["UNKNOWN_CATEGORY", 422],
     ["UNKNOWN_ALLERGEN", 422],
+    ["ALLERGEN_OTHER_TEXT_REQUIRED", 422],
     ["UNKNOWN_DIETARY_TAG", 422],
     ["CATEGORY_NOT_ALLOWED", 422],
   ] as const)("answers %s with status %i", async (error, status) => {
@@ -136,6 +137,18 @@ describe("POST /api/donor/drafts", () => {
     const body = await res.json();
     expect(body.error).toBe(error);
     expect(typeof body.message).toBe("string");
+  });
+
+  it("explains how to fix a missing Other allergen description", async () => {
+    vi.mocked(createDraft).mockResolvedValue({ ok: false, error: "ALLERGEN_OTHER_TEXT_REQUIRED" });
+
+    const res = await post(JSON.stringify({ ...validBody, allergenCodes: ["OTHER"] }));
+
+    expect(res.status).toBe(422);
+    expect(await res.json()).toEqual({
+      error: "ALLERGEN_OTHER_TEXT_REQUIRED",
+      message: "Describe the allergen (up to 120 characters).",
+    });
   });
 
   it("creates the draft for the session donor and answers 201", async () => {
@@ -217,6 +230,7 @@ describe("GET /api/donor/drafts", () => {
       status: "DRAFT",
       foodCategoryCode: "COOKED_MEALS",
       allergenCodes: ["PEANUTS"],
+      allergenOtherText: null,
       dietaryTagCodes: ["HALAL"],
       createdAt: new Date("2026-11-05T00:00:00.000Z"),
       updatedAt: new Date("2026-11-06T00:00:00.000Z"),

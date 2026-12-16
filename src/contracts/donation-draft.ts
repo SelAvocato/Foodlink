@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { ALLERGEN_OTHER_TEXT_MAX, OTHER_TEXT_RAW_MAX, cleanOtherText } from "@/lib/other-text";
 import { stripMarkup, stripMarkupMultiline } from "@/lib/plain-text";
 
 /** Form inputs send "" for an empty optional field. Turn it into undefined so the database gets NULL. */
@@ -23,19 +24,41 @@ const codeList = z
   .max(20, "Use at most 20 codes")
   .transform((codes) => [...new Set(codes)])
   .optional();
+// The raw text is capped first, so tag removal always runs on a small input; the
+// limit of 120 counts the plain text that is stored: tags removed, then trimmed.
+const allergenOtherText = z
+  .string()
+  .max(OTHER_TEXT_RAW_MAX, `Describe the allergen (up to ${ALLERGEN_OTHER_TEXT_MAX} characters).`)
+  .transform((value) => cleanOtherText(value) ?? undefined)
+  .pipe(
+    z
+      .string()
+      .max(ALLERGEN_OTHER_TEXT_MAX, `Describe the allergen (up to ${ALLERGEN_OTHER_TEXT_MAX} characters).`)
+      .optional(),
+  )
+  .optional();
+const allergenTextNeedsCodes = (value: {
+  allergenCodes?: string[];
+  allergenOtherText?: string;
+}): boolean => value.allergenOtherText === undefined || value.allergenCodes !== undefined;
 
 /**
  * A draft body carries only the food fields. Donor id, status and timestamps are
  * set by the server or the database, never sent by the client (strict rejects them).
  */
-export const createDraftSchema = z.strictObject({
-  foodCategoryCode,
-  foodName,
-  portions,
-  description: optionalText(1000, stripMarkupMultiline),
-  allergenCodes: codeList,
-  dietaryTagCodes: codeList,
-});
+export const createDraftSchema = z
+  .strictObject({
+    foodCategoryCode,
+    foodName,
+    portions,
+    description: optionalText(1000, stripMarkupMultiline),
+    allergenCodes: codeList,
+    allergenOtherText,
+    dietaryTagCodes: codeList,
+  })
+  .refine(allergenTextNeedsCodes, {
+    message: "Send allergenCodes with allergenOtherText",
+  });
 export type CreateDraftInput = z.infer<typeof createDraftSchema>;
 
 /**
@@ -56,9 +79,13 @@ export const updateDraftSchema = z
       .transform((value) => (value === "" ? null : value))
       .optional(),
     allergenCodes: codeList,
+    allergenOtherText,
     dietaryTagCodes: codeList,
   })
   .refine((value) => Object.keys(value).length > 0, {
     message: "Send at least one field to update",
+  })
+  .refine(allergenTextNeedsCodes, {
+    message: "Send allergenCodes with allergenOtherText",
   });
 export type UpdateDraftInput = z.infer<typeof updateDraftSchema>;

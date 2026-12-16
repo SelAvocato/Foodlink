@@ -18,6 +18,12 @@ function draftErrorResponse(error: string): Response {
       return errorResponse("UNKNOWN_CATEGORY", "That food category does not exist.", 422);
     case "UNKNOWN_ALLERGEN":
       return errorResponse("UNKNOWN_ALLERGEN", "One or more allergen codes are unknown.", 422);
+    case "ALLERGEN_OTHER_TEXT_REQUIRED":
+      return errorResponse(
+        "ALLERGEN_OTHER_TEXT_REQUIRED",
+        "Describe the allergen (up to 120 characters).",
+        422,
+      );
     case "UNKNOWN_DIETARY_TAG":
       return errorResponse("UNKNOWN_DIETARY_TAG", "One or more dietary tag codes are unknown.", 422);
     case "CATEGORY_NOT_ALLOWED":

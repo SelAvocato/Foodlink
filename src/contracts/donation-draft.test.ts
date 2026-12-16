@@ -108,6 +108,51 @@ describe("createDraftSchema", () => {
     expect(createDraftSchema.safeParse({ ...validCreate, allergenCodes: ["x".repeat(41)] }).success).toBe(false);
     expect(createDraftSchema.safeParse({ ...validCreate, dietaryTagCodes: ["x".repeat(41)] }).success).toBe(false);
   });
+
+  it("cleans the Other allergen text and keeps it with the codes", () => {
+    const result = createDraftSchema.parse({
+      ...validCreate,
+      allergenCodes: ["OTHER"],
+      allergenOtherText: "  <b>Lupin</b>  ",
+    });
+    expect(result.allergenOtherText).toBe("Lupin");
+  });
+
+  it("refuses Other allergen text over 120 characters after cleaning", () => {
+    const withText = (text: string) =>
+      createDraftSchema.safeParse({ ...validCreate, allergenCodes: ["OTHER"], allergenOtherText: text });
+
+    expect(withText("x".repeat(120)).success).toBe(true);
+    expect(withText("x".repeat(121)).success).toBe(false);
+    expect(withText("x".repeat(120) + "<b></b>").success).toBe(true);
+    expect(withText("x".repeat(121) + "<b></b>").success).toBe(false);
+  });
+
+  it("reads at most the raw limit before cleaning", () => {
+    const rawOverLimit = "<b></b>".repeat(143);
+    expect(rawOverLimit).toHaveLength(1001);
+    expect(
+      createDraftSchema.safeParse({
+        ...validCreate,
+        allergenCodes: ["OTHER"],
+        allergenOtherText: rawOverLimit,
+      }).success,
+    ).toBe(false);
+  });
+
+  it("refuses Other allergen text without allergenCodes", () => {
+    expect(createDraftSchema.safeParse({ ...validCreate, allergenOtherText: "Lupin" }).success).toBe(false);
+  });
+
+  it("turns Other allergen text that is only markup into undefined", () => {
+    const result = createDraftSchema.safeParse({
+      ...validCreate,
+      allergenCodes: ["OTHER"],
+      allergenOtherText: "<b></b>",
+    });
+    expect(result.success).toBe(true);
+    if (result.success) expect(result.data.allergenOtherText).toBeUndefined();
+  });
 });
 
 describe("updateDraftSchema", () => {
@@ -175,5 +220,33 @@ describe("updateDraftSchema", () => {
     expect(updateDraftSchema.safeParse({ portions: 0 }).success).toBe(false);
     expect(updateDraftSchema.safeParse({ foodName: "" }).success).toBe(false);
     expect(updateDraftSchema.safeParse({ description: "x".repeat(1001) }).success).toBe(false);
+  });
+
+  it("cleans the Other allergen text and keeps it with the codes", () => {
+    const result = updateDraftSchema.parse({
+      allergenCodes: ["OTHER"],
+      allergenOtherText: "  <b>Lupin</b>  ",
+    });
+    expect(result.allergenOtherText).toBe("Lupin");
+  });
+
+  it("refuses Other allergen text over 120 characters after cleaning", () => {
+    const withText = (text: string) =>
+      updateDraftSchema.safeParse({ allergenCodes: ["OTHER"], allergenOtherText: text });
+
+    expect(withText("x".repeat(120)).success).toBe(true);
+    expect(withText("x".repeat(121)).success).toBe(false);
+    expect(withText("x".repeat(120) + "<b></b>").success).toBe(true);
+    expect(withText("x".repeat(121) + "<b></b>").success).toBe(false);
+  });
+
+  it("refuses Other allergen text without allergenCodes", () => {
+    expect(updateDraftSchema.safeParse({ allergenOtherText: "Lupin" }).success).toBe(false);
+  });
+
+  it("turns Other allergen text that is only markup into undefined", () => {
+    const result = updateDraftSchema.safeParse({ allergenCodes: ["OTHER"], allergenOtherText: "<b></b>" });
+    expect(result.success).toBe(true);
+    if (result.success) expect(result.data.allergenOtherText).toBeUndefined();
   });
 });
