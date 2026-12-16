@@ -536,7 +536,7 @@ export function ChecklistStep({
           <Button
             type="button"
             size="lg"
-            className="w-full rounded-xl sm:w-[14.5rem]"
+            className="w-full sm:w-[14.5rem]"
             disabled={fieldsDisabled}
             onClick={() => void handleContinue()}
           >
