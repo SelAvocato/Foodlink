@@ -304,12 +304,12 @@ export function ChecklistStep({
             </FeedbackBanner>
           ) : (
             <>
-              <div className="mt-8 grid gap-10 lg:grid-cols-[20rem_minmax(0,1fr)] lg:gap-x-24">
-                <fieldset className="min-w-0">
+              <div className="mt-8 grid gap-10 lg:mx-auto lg:w-fit lg:grid-cols-[20rem_20rem] lg:gap-x-24">
+                <fieldset className="min-w-0 lg:col-span-2">
                   <legend className="text-heading font-semibold text-(--fl-ink)">
                     Time and storage
                   </legend>
-                  <div className="mt-4 flex w-full max-w-80 flex-col gap-6">
+                  <div className="mt-4 grid max-w-80 gap-6 lg:max-w-none lg:grid-cols-[20rem_20rem] lg:gap-x-24">
                     {requiresPreparedTime ? (
                       <FormField
                         label="Time prepared (cooked meals & bakery)"
@@ -432,7 +432,7 @@ export function ChecklistStep({
                 </fieldset>
 
                 <fieldset
-                  className="min-w-0"
+                  className="min-w-0 lg:col-span-2"
                   aria-describedby="allergen-hint"
                 >
                   <legend className="text-heading font-semibold text-(--fl-ink)">
@@ -441,8 +441,26 @@ export function ChecklistStep({
                   <p id="allergen-hint" className="mt-1 text-body text-(--fl-muted)">
                     Tick every allergen that applies, or choose None.
                   </p>
-                  <div className="mt-4 grid items-start gap-x-8 gap-y-1 sm:grid-cols-2">
-                    {allergens.map((allergen) => (
+                  <div className="mt-4 grid items-start gap-y-1 sm:grid-cols-2 sm:gap-x-8 lg:grid-cols-[20rem_20rem] lg:gap-x-24">
+                    {/* None comes first and Other last, so ticking Other never moves a checkbox. */}
+                    <label
+                      htmlFor="allergen-none"
+                      className="flex min-h-11 cursor-pointer items-center gap-3 rounded-lg text-body-lg text-(--fl-ink)"
+                    >
+                      <input
+                        id="allergen-none"
+                        type="checkbox"
+                        className={checkboxClass}
+                        checked={form.noneSelected}
+                        disabled={fieldsDisabled}
+                        onChange={() => updateForm((current) => toggleNone(current))}
+                      />
+                      None
+                    </label>
+                    {[
+                      ...allergens.filter((item) => item.code !== OTHER_ALLERGEN_CODE),
+                      ...allergens.filter((item) => item.code === OTHER_ALLERGEN_CODE),
+                    ].map((allergen) => (
                       <div key={allergen.code}>
                       <label
                         htmlFor={`allergen-${allergen.code}`}
@@ -491,24 +509,10 @@ export function ChecklistStep({
                       ) : null}
                       </div>
                     ))}
-                    <label
-                      htmlFor="allergen-none"
-                      className="flex min-h-11 cursor-pointer items-center gap-3 rounded-lg text-body-lg text-(--fl-ink)"
-                    >
-                      <input
-                        id="allergen-none"
-                        type="checkbox"
-                        className={checkboxClass}
-                        checked={form.noneSelected}
-                        disabled={fieldsDisabled}
-                        onChange={() => updateForm((current) => toggleNone(current))}
-                      />
-                      None
-                    </label>
                   </div>
                 </fieldset>
 
-                <fieldset className="min-w-0 border-t border-border pt-8 lg:col-span-2">
+                <fieldset className="min-w-0 lg:col-span-2">
                   <legend className="text-heading font-semibold text-(--fl-ink)">
                     Final checks
                   </legend>
