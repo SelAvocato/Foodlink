@@ -1,33 +1,31 @@
 "use client";
 
 import { CalendarClock, Clock } from "lucide-react";
-import { useState, type ComponentProps, type KeyboardEvent, type MouseEvent } from "react";
+import {
+  useId,
+  useState,
+  type ComponentProps,
+  type KeyboardEvent,
+  type MouseEvent,
+} from "react";
 
 import { cn } from "@/lib/utils";
 
-// Formatted in UTC so the text always shows the entered day, whatever the viewer's zone.
+// Formatted in UTC so the text always shows the entered day and time, whatever the viewer's zone.
 const DATE_FORMAT = new Intl.DateTimeFormat("en-US", {
   year: "numeric",
   month: "short",
   day: "numeric",
   timeZone: "UTC",
 });
-
 const TIME_FORMAT = new Intl.DateTimeFormat("en-US", {
   hour: "numeric",
   minute: "2-digit",
   timeZone: "UTC",
 });
 
-/** Turns "14:05" into "2:05 PM", or null when it is not a real time. */
-function readableTime(time: string): string | null {
-  const match = /^(\d{2}):(\d{2})$/.exec(time);
-  if (!match) return null;
-  const parsed = new Date(Date.UTC(1970, 0, 1, Number(match[1]), Number(match[2])));
-  return Number.isNaN(parsed.getTime()) ? null : TIME_FORMAT.format(parsed);
-}
-
 type Parts = { date: string; time: string };
+type Part = keyof Parts;
 
 /** Splits a datetime-local value ("2005-10-20T10:00") into its date and time inputs' values. */
 function splitValue(value: string): Parts {
@@ -43,12 +41,33 @@ function readableDate(date: string): string | null {
   return Number.isNaN(parsed.getTime()) ? null : DATE_FORMAT.format(parsed);
 }
 
-function openPicker(input: HTMLInputElement) {
+/** Turns "14:05" into "2:05 PM", or null when it is not a real time. */
+function readableTime(time: string): string | null {
+  const match = /^(\d{2}):(\d{2})$/.exec(time);
+  if (!match) return null;
+  const parsed = new Date(Date.UTC(1970, 0, 1, Number(match[1]), Number(match[2])));
+  return Number.isNaN(parsed.getTime()) ? null : TIME_FORMAT.format(parsed);
+}
+
+/** Opens the browser picker. Returns false when the browser has none for this input. */
+function openPicker(input: HTMLInputElement): boolean {
   try {
     input.showPicker();
+    return true;
   } catch {
-    // The browser refused (no user gesture); the native behavior stays as the fallback.
+    return false;
   }
+}
+
+const PICKER_BASE =
+  "absolute inset-0 size-full cursor-pointer border-0 outline-none disabled:cursor-not-allowed";
+
+/** Invisible over the readable text, or a visible native editor when the browser has no picker. */
+function pickerClass(editorShown: boolean) {
+  return cn(
+    PICKER_BASE,
+    editorShown ? "bg-background px-3 text-base text-(--fl-ink)" : "bg-transparent opacity-0",
+  );
 }
 
 type DateTimeFieldProps = Omit<ComponentProps<"input">, "type" | "size" | "value" | "onChange"> & {
@@ -59,10 +78,12 @@ type DateTimeFieldProps = Omit<ComponentProps<"input">, "type" | "size" | "value
 };
 
 /**
- * A date and a time as two native inputs, so the browser's calendar closes as soon as a day is
- * chosen. The date shows readable text until it is focused; the time is always visible. The
- * label, id and aria attributes sit on the date input. A date without a time (or the reverse)
- * stays on screen but reports "" to the form, which then asks for the missing part.
+ * A date and a time as two native inputs in one box, so the browser's calendar closes as soon as
+ * a day is chosen. Each part shows readable text and opens the browser's own picker on a click. If
+ * a browser has no picker for a part, the first click shows that part's native editor instead.
+ * The label, id and aria attributes sit on the date input; the time input is named after the same
+ * label. A date without a time (or the reverse) stays on screen but reports "" to the form, which
+ * then asks for the missing part.
  */
 export function DateTimeField({
   value,
@@ -72,6 +93,12 @@ export function DateTimeField({
   ...rest
 }: DateTimeFieldProps) {
   const [draft, setDraft] = useState<Parts>({ date: "", time: "" });
+  const [editorShown, setEditorShown] = useState<Record<Part, boolean>>({
+    date: false,
+    time: false,
+  });
+  const timeId = useId();
+  const dateId = rest.id;
   const draftComplete = draft.date !== "" && draft.time !== "";
   // A value from the form wins. With no value, a complete draft means the form cleared it.
   const shown: Parts =
@@ -84,6 +111,23 @@ export function DateTimeField({
     setDraft(next);
     const combined = next.date !== "" && next.time !== "" ? `${next.date}T${next.time}` : "";
     if (combined !== value) onValueChange(combined);
+  }
+
+  function open(part: Part, input: HTMLInputElement) {
+    if (!openPicker(input)) setEditorShown((current) => ({ ...current, [part]: true }));
+  }
+
+  function handlers(part: Part) {
+    return {
+      onClick: (event: MouseEvent<HTMLInputElement>) => open(part, event.currentTarget),
+      onKeyDown: (event: KeyboardEvent<HTMLInputElement>) => {
+        if (editorShown[part]) return;
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          open(part, event.currentTarget);
+        }
+      },
+    };
   }
 
   return (
@@ -110,14 +154,8 @@ export function DateTimeField({
           value={shown.date}
           disabled={disabled}
           onChange={(event) => update({ date: event.target.value, time: shown.time })}
-          onClick={(event: MouseEvent<HTMLInputElement>) => openPicker(event.currentTarget)}
-          onKeyDown={(event: KeyboardEvent<HTMLInputElement>) => {
-            if (event.key === "Enter" || event.key === " ") {
-              event.preventDefault();
-              openPicker(event.currentTarget);
-            }
-          }}
-          className="absolute inset-0 size-full cursor-pointer border-0 bg-transparent opacity-0 outline-none disabled:cursor-not-allowed"
+          {...handlers("date")}
+          className={pickerClass(editorShown.date)}
         />
       </div>
       <span aria-hidden="true" className="h-5 w-px shrink-0 bg-input" />
@@ -133,20 +171,17 @@ export function DateTimeField({
         </span>
         <Clock aria-hidden="true" className="size-5 shrink-0 text-(--fl-muted)" />
         <input
+          id={timeId}
           type="time"
-          aria-label="Time"
+          aria-label={dateId ? "time" : "Time"}
+          aria-labelledby={dateId ? `${dateId} ${timeId}` : undefined}
+          aria-describedby={rest["aria-describedby"]}
           aria-invalid={invalid ? true : undefined}
           value={shown.time}
           disabled={disabled}
           onChange={(event) => update({ date: shown.date, time: event.target.value })}
-          onClick={(event: MouseEvent<HTMLInputElement>) => openPicker(event.currentTarget)}
-          onKeyDown={(event: KeyboardEvent<HTMLInputElement>) => {
-            if (event.key === "Enter" || event.key === " ") {
-              event.preventDefault();
-              openPicker(event.currentTarget);
-            }
-          }}
-          className="absolute inset-0 size-full cursor-pointer border-0 bg-transparent opacity-0 outline-none disabled:cursor-not-allowed"
+          {...handlers("time")}
+          className={pickerClass(editorShown.time)}
         />
       </div>
     </div>
