@@ -49,7 +49,7 @@ function readableTime(time: string): string | null {
   return Number.isNaN(parsed.getTime()) ? null : TIME_FORMAT.format(parsed);
 }
 
-/** Opens the browser picker. Returns false when the browser has none for this input. */
+/** Opens the browser picker. Returns false only when the call throws; a silent no-op still returns true. */
 function openPicker(input: HTMLInputElement): boolean {
   try {
     input.showPicker();
@@ -80,7 +80,8 @@ type DateTimeFieldProps = Omit<ComponentProps<"input">, "type" | "size" | "value
 /**
  * A date and a time as two native inputs in one box, so the browser's calendar closes as soon as
  * a day is chosen. Each part shows readable text and opens the browser's own picker on a click. If
- * a browser has no picker for a part, the first click shows that part's native editor instead.
+ * the picker call throws, that part's native editor is shown instead; a browser whose showPicker()
+ * silently does nothing gets no editor (known limit, see PROJECT_NOTES).
  * The label, id and aria attributes sit on the date input; the time input is named after the same
  * label. A date without a time (or the reverse) stays on screen but reports "" to the form, which
  * then asks for the missing part.
