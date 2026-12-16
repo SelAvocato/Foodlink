@@ -320,10 +320,10 @@ export function ChecklistStep({
                             {...props}
                             value={form.preparedAt}
                             disabled={fieldsDisabled}
-                            onChange={(event) =>
+                            onValueChange={(value) =>
                               updateForm((current) => ({
                                 ...current,
-                                preparedAt: event.target.value,
+                                preparedAt: value,
                               }))
                             }
                           />
@@ -341,10 +341,10 @@ export function ChecklistStep({
                           {...props}
                           value={form.consumeByAt}
                           disabled={fieldsDisabled}
-                          onChange={(event) =>
+                          onValueChange={(value) =>
                             updateForm((current) => ({
                               ...current,
-                              consumeByAt: event.target.value,
+                              consumeByAt: value,
                             }))
                           }
                         />

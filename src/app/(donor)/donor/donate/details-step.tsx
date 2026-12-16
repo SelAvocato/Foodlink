@@ -3,10 +3,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Check } from "lucide-react";
 import { LocationPicker, type FlyTarget, type MapPoint } from "@/components/map/location-picker";
+import { FormField } from "@/components/shared";
 import { FeedbackBanner } from "@/components/shared/feedback-banner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { DateTimeField } from "./date-time-field";
 import {
   formatPin,
   locationFailureMessage,
@@ -26,7 +27,6 @@ import {
   parseProfileAddress,
   parsePickupLoad,
   parseSaveResponse,
-  rulesFor,
   validateDetails,
   type CarriedAddress,
   type ChecklistTimes,
@@ -67,21 +67,6 @@ async function fetchJson(url: string): Promise<unknown | null> {
   }
 }
 
-/** The two ARIA attributes an input needs while its error line is shown. */
-function ariaFor(id: string, error: string | undefined) {
-  if (error === undefined) return {};
-  return { "aria-invalid": true, "aria-describedby": `${id}-error` };
-}
-
-function FieldError({ id, message }: { id: string; message?: string }) {
-  if (message === undefined) return null;
-  return (
-    <p id={`${id}-error`} role="alert" className="text-sm text-destructive">
-      {message}
-    </p>
-  );
-}
-
 export function DetailsStep({
   donationId,
   categoryName,
@@ -110,6 +95,8 @@ export function DetailsStep({
   const pickVersion = useRef(0);
   // Read inside the map and geolocation callbacks, where the saving state is stale.
   const savingRef = useRef(false);
+  const sectionRef = useRef<HTMLElement>(null);
+  const bannerRef = useRef<HTMLDivElement>(null);
   // Bumped when a load starts over: an answer that began earlier is stale.
   const loadRunRef = useRef(0);
 
@@ -198,7 +185,10 @@ export function DetailsStep({
 
     const found = validateDetails(form, checklistTimes.consumeByAt, new Date());
     setErrors(found);
-    if (Object.keys(found).length > 0) return;
+    if (Object.keys(found).length > 0) {
+      focusFirstInvalid();
+      return;
+    }
 
     // Both bodies are built before the first request, so what is sent is what was validated.
     const patch = buildDraftPatch(form);
@@ -313,258 +303,262 @@ export function DetailsStep({
   }
 
   const fieldsDisabled = loading || loadError || saving;
-  const rules = rulesFor(form, checklistTimes);
-  const allMet = rules.every((rule) => rule.met);
+
+  /** Moves the screen to the first field that failed validation, so the donor sees what went wrong. */
+  function focusFirstInvalid() {
+    window.requestAnimationFrame(() => {
+      const field = sectionRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]');
+      if (!field) return;
+      field.scrollIntoView({ block: "center" });
+      field.focus({ preventScroll: true });
+    });
+  }
+
+  useEffect(() => {
+    if (outcome !== null && outcome.kind === "error") {
+      bannerRef.current?.scrollIntoView({ block: "center" });
+    }
+  }, [outcome]);
 
   return (
-    <div className="flex flex-col gap-8">
+    <div className="flex flex-col gap-10">
       <header>
-        <h1 className="text-3xl font-semibold sm:text-4xl">Tell us about the donation</h1>
-        <p className="mt-2 text-sm text-(--fl-muted)">
+        <h1
+          id="details-heading"
+          className="text-title font-semibold text-(--fl-ink) sm:text-display"
+        >
+          Tell us about the donation
+        </h1>
+        <p className="mt-2 max-w-2xl text-body-lg text-(--fl-muted)">
           Use whole portions and a pickup window before the consume-by time.
         </p>
       </header>
 
-      <WizardProgress currentStep={3} />
+      <div className="my-2">
+        <WizardProgress currentStep={3} />
+      </div>
 
-      <section className="rounded-2xl bg-(--fl-card) p-6 sm:p-8 lg:max-w-[85%]">
+      <section ref={sectionRef} aria-labelledby="details-heading" className="min-w-0">
         {loadError ? (
           <FeedbackBanner
             tone="error"
             title="Could not load your details"
             action={{ label: "Try again", onClick: retryLoad }}
-            className="mb-6"
-          />
+            className="mb-10"
+          >
+            Check your connection, then try again.
+          </FeedbackBanner>
         ) : null}
 
-        <h2 className="text-2xl font-semibold">3. Donation details</h2>
+        <div className="grid gap-10 lg:mx-auto lg:w-fit lg:grid-cols-[20rem_20rem] lg:gap-x-24">
+          <h2 className="-mb-6 text-heading font-semibold text-(--fl-ink) lg:col-span-2">
+            Food and pickup window
+          </h2>
+          <div className="flex max-w-80 flex-col gap-6">
+            <FormField label="Food name" error={errors.foodName} size="lg">
+              {(props) => (
+                <Input
+                  {...props}
+                  type="text"
+                  maxLength={160}
+                  autoComplete="off"
+                  value={form.foodName}
+                  disabled={fieldsDisabled}
+                  onChange={(event) =>
+                    updateForm((current) => ({ ...current, foodName: event.target.value }))
+                  }
+                />
+              )}
+            </FormField>
 
-        <div className="mt-8 grid gap-6 sm:grid-cols-2">
-          <div className="flex flex-col gap-2">
-            <Label htmlFor="food-name">Food name</Label>
-            <Input
-              id="food-name"
-              className="rounded-sm"
-              type="text"
-              maxLength={160}
-              autoComplete="off"
-              value={form.foodName}
-              disabled={fieldsDisabled}
-              onChange={(event) =>
-                updateForm((current) => ({ ...current, foodName: event.target.value }))
-              }
-              {...ariaFor("food-name", errors.foodName)}
-            />
-            <FieldError id="food-name" message={errors.foodName} />
+            <FormField label={`Category · ${donorLabel}`} size="lg">
+              {(props) => <Input {...props} value={categoryName} disabled readOnly />}
+            </FormField>
+
+            <FormField label="Portions" error={errors.portions} size="lg">
+              {(props) => (
+                <Input
+                  {...props}
+                  type="number"
+                  inputMode="numeric"
+                  min={1}
+                  step={1}
+                  value={form.portions}
+                  disabled={fieldsDisabled}
+                  onChange={(event) =>
+                    updateForm((current) => ({ ...current, portions: event.target.value }))
+                  }
+                />
+              )}
+            </FormField>
           </div>
 
-          <div className="flex flex-col gap-2">
-            <Label htmlFor="category">Category · {donorLabel}</Label>
-            <Input id="category" className="rounded-sm" value={categoryName} disabled readOnly />
-            <p className="text-xs text-(--fl-muted)">Chosen in step 1.</p>
+          <div className="flex max-w-80 flex-col gap-6">
+            <FormField label="Pickup starts" error={errors.pickupStart} size="lg">
+              {(props) => (
+                <DateTimeField
+                  {...props}
+                  value={form.pickupStart}
+                  disabled={fieldsDisabled}
+                  onValueChange={(value) =>
+                    updateForm((current) => ({ ...current, pickupStart: value }))
+                  }
+                />
+              )}
+            </FormField>
+
+            <FormField
+              label="Pickup ends"
+              error={errors.pickupEnd}
+              size="lg"
+            >
+              {(props) => (
+                <DateTimeField
+                  {...props}
+                  value={form.pickupEnd}
+                  disabled={fieldsDisabled}
+                  onValueChange={(value) =>
+                    updateForm((current) => ({ ...current, pickupEnd: value }))
+                  }
+                />
+              )}
+            </FormField>
           </div>
 
-          <div className="flex flex-col gap-2">
-            <Label htmlFor="pickup-start">Pickup starts · Must be in the future</Label>
-            <Input
-              id="pickup-start"
-              className="rounded-sm"
-              type="datetime-local"
-              value={form.pickupStart}
-              disabled={fieldsDisabled}
-              onChange={(event) =>
-                updateForm((current) => ({ ...current, pickupStart: event.target.value }))
-              }
-              {...ariaFor("pickup-start", errors.pickupStart)}
-            />
-            <FieldError id="pickup-start" message={errors.pickupStart} />
-          </div>
+          <fieldset className="min-w-0 lg:col-span-2">
+            <legend className="text-heading font-semibold text-(--fl-ink)">
+              Pickup address
+            </legend>
+            <div className="mt-4 grid max-w-80 gap-6 lg:max-w-none lg:grid-cols-[20rem_20rem] lg:gap-x-24">
+              <FormField label="Street address" error={errors.streetLine1} size="lg">
+                {(props) => (
+                  <Input
+                    {...props}
+                    type="text"
+                    maxLength={200}
+                    value={form.streetLine1}
+                    disabled={fieldsDisabled}
+                    onChange={(event) =>
+                      updateForm((current) => ({ ...current, streetLine1: event.target.value }))
+                    }
+                  />
+                )}
+              </FormField>
 
-          <div className="flex flex-col gap-2">
-            <Label htmlFor="pickup-end">Pickup ends · Before consume-by</Label>
-            <Input
-              id="pickup-end"
-              className="rounded-sm"
-              type="datetime-local"
-              value={form.pickupEnd}
-              disabled={fieldsDisabled}
-              onChange={(event) =>
-                updateForm((current) => ({ ...current, pickupEnd: event.target.value }))
-              }
-              {...ariaFor("pickup-end", errors.pickupEnd)}
-            />
-            <FieldError id="pickup-end" message={errors.pickupEnd} />
-          </div>
+              <FormField label="Barangay (optional)" size="lg">
+                {(props) => (
+                  <Input
+                    {...props}
+                    type="text"
+                    maxLength={120}
+                    value={form.barangay}
+                    disabled={fieldsDisabled}
+                    onChange={(event) =>
+                      updateForm((current) => ({ ...current, barangay: event.target.value }))
+                    }
+                  />
+                )}
+              </FormField>
 
-          <div className="flex flex-col gap-2">
-            <Label htmlFor="portions">Portions · Whole number, minimum 1</Label>
-            <Input
-              id="portions"
-              className="rounded-sm"
-              type="number"
-              inputMode="numeric"
-              min={1}
-              step={1}
-              value={form.portions}
-              disabled={fieldsDisabled}
-              onChange={(event) =>
-                updateForm((current) => ({ ...current, portions: event.target.value }))
-              }
-              {...ariaFor("portions", errors.portions)}
-            />
-            <FieldError id="portions" message={errors.portions} />
-          </div>
-
-          <div className="hidden sm:block" aria-hidden="true" />
-
-          <fieldset className="grid gap-6 sm:col-span-2 sm:grid-cols-2">
-            <legend className="mb-4 text-sm font-medium">Pickup address</legend>
-            <div className="flex flex-col gap-2 sm:col-span-2">
-              <Label htmlFor="pickup-street">Street address</Label>
-              <Input
-                id="pickup-street"
-                className="rounded-sm"
-                type="text"
-                maxLength={200}
-                value={form.streetLine1}
-                disabled={fieldsDisabled}
-                onChange={(event) =>
-                  updateForm((current) => ({ ...current, streetLine1: event.target.value }))
-                }
-                {...ariaFor("pickup-street", errors.streetLine1)}
-              />
-              <FieldError id="pickup-street" message={errors.streetLine1} />
+              <FormField label="City" error={errors.city} size="lg">
+                {(props) => (
+                  <Input
+                    {...props}
+                    type="text"
+                    maxLength={120}
+                    value={form.city}
+                    disabled={fieldsDisabled}
+                    onChange={(event) =>
+                      updateForm((current) => ({ ...current, city: event.target.value }))
+                    }
+                  />
+                )}
+              </FormField>
             </div>
-            <div className="flex flex-col gap-2">
-              <Label htmlFor="pickup-barangay">Barangay (optional)</Label>
-              <Input
-                id="pickup-barangay"
-                className="rounded-sm"
-                type="text"
-                maxLength={120}
-                value={form.barangay}
-                disabled={fieldsDisabled}
-                onChange={(event) =>
-                  updateForm((current) => ({ ...current, barangay: event.target.value }))
-                }
-              />
-            </div>
-            <div className="flex flex-col gap-2">
-              <Label htmlFor="pickup-city">City</Label>
-              <Input
-                id="pickup-city"
-                className="rounded-sm"
-                type="text"
-                maxLength={120}
-                value={form.city}
-                disabled={fieldsDisabled}
-                onChange={(event) =>
-                  updateForm((current) => ({ ...current, city: event.target.value }))
-                }
-                {...ariaFor("pickup-city", errors.city)}
-              />
-              <FieldError id="pickup-city" message={errors.city} />
-            </div>
-          </fieldset>
 
-          <div className="flex flex-col gap-2 sm:col-span-2">
-            <span className="text-sm font-medium">Pickup map pin (optional)</span>
-            <div className="flex flex-col gap-3 rounded-sm border border-input px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
-              <p className="text-base text-(--fl-muted)">
-                {pin === null ? "No pin set yet" : `Pin set: ${formatPin(pin)}`}
-              </p>
-              <Button
-                type="button"
-                variant="outline"
-                className="rounded-sm"
-                aria-expanded={mapOpen}
-                disabled={fieldsDisabled}
-                onClick={() => setMapOpen((open) => !open)}
-              >
-                {mapOpen ? "Close map" : "Set location on map"}
-              </Button>
-            </div>
-            {mapOpen ? (
-              <div className="flex flex-col gap-2">
-                <p className="text-xs text-(--fl-muted)">Tap or click the map to place the pin.</p>
+            <div className="mt-8 flex flex-col gap-3">
+              <p className="text-body font-medium text-(--fl-ink)">Pickup map pin (optional)</p>
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-6">
+                <p className="text-body text-(--fl-muted)">
+                  {pin === null ? "No pin set yet" : `Pin set: ${formatPin(pin)}`}
+                </p>
                 <Button
                   type="button"
                   variant="outline"
-                  className="rounded-sm"
-                  disabled={locating || loading || saving}
-                  onClick={locateMe}
+                  aria-expanded={mapOpen}
+                  disabled={fieldsDisabled}
+                  onClick={() => setMapOpen((open) => !open)}
                 >
-                  {locating ? "Finding your location..." : "Use my current location"}
+                  {mapOpen ? "Close map" : "Set location on map"}
                 </Button>
-                {locationMessage ? (
-                  <p role="alert" className="text-sm text-destructive">
-                    {locationMessage}
-                  </p>
-                ) : null}
-                <div className="overflow-hidden rounded-lg border border-input">
-                  <LocationPicker value={pin} flyTo={flyTo} onPick={pickOnMap} />
-                </div>
               </div>
-            ) : null}
-          </div>
+              {mapOpen ? (
+                <div className="mt-2 flex flex-col gap-4">
+                  <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      disabled={locating || loading || saving}
+                      onClick={locateMe}
+                    >
+                      {locating ? "Finding your location..." : "Use my current location"}
+                    </Button>
+                    <p className="text-body text-(--fl-muted)">
+                      Tap or click the map to place the pin.
+                    </p>
+                  </div>
+                  {locationMessage ? (
+                    <p role="alert" className="text-body text-danger">
+                      {locationMessage}
+                    </p>
+                  ) : null}
+                  <div className="overflow-hidden rounded-lg border border-input">
+                    <LocationPicker value={pin} flyTo={flyTo} onPick={pickOnMap} />
+                  </div>
+                </div>
+              ) : null}
+            </div>
+          </fieldset>
         </div>
-
-        <ul
-          className={`mt-8 flex flex-col gap-2 rounded-sm p-5 text-base ${
-            allMet
-              ? "bg-(--fl-success) text-(--fl-primary)"
-              : "bg-(--fl-warning) text-[#885B16]"
-          }`}
-        >
-          {rules.map((rule) => (
-            <li key={rule.text} className="flex items-start gap-2">
-              {rule.met ? (
-                <Check aria-hidden="true" className="mt-1 size-4 shrink-0" />
-              ) : (
-                <span
-                  aria-hidden="true"
-                  className="mt-2.5 size-1.5 shrink-0 rounded-full bg-current"
-                />
-              )}
-              <span className="sr-only">{rule.met ? "Met: " : "Not met: "}</span>
-              <span>{rule.text}</span>
-            </li>
-          ))}
-        </ul>
 
         {outcome === null || outcome.kind === "success" ? null : (
-          <FeedbackBanner tone="error" title="Could not save the details" className="mt-8">
-            {outcome.message}
-          </FeedbackBanner>
+          <div ref={bannerRef}>
+            <FeedbackBanner tone="error" title="Could not save the details" className="mt-10">
+              {outcome.message}
+            </FeedbackBanner>
+          </div>
         )}
-
-        <div className="mt-10 flex flex-wrap gap-4">
-          <Button
-            type="button"
-            className="w-full rounded-sm sm:w-[14.5rem]"
-            disabled={fieldsDisabled}
-            onClick={() => void handleContinue()}
-          >
-            Continue
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            className="w-full rounded-sm sm:w-[14.5rem]"
-            disabled={saving}
-            onClick={onBack}
-          >
-            Back
-          </Button>
-        </div>
       </section>
 
-      <p className="text-sm text-(--fl-muted)">
-        Individuals can select only sealed packaged food, sealed beverages, or whole
-        fresh produce.
-      </p>
-
-      {saved ? <p className="text-sm text-(--fl-muted)">Draft saved</p> : null}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-6">
+        <Button
+          type="button"
+          size="lg"
+          className="w-full sm:w-[14.5rem]"
+          disabled={fieldsDisabled}
+          onClick={() => void handleContinue()}
+        >
+          Continue
+        </Button>
+        <Button
+          type="button"
+          size="lg"
+          variant="outline"
+          className="w-full sm:w-[14.5rem]"
+          disabled={saving}
+          onClick={onBack}
+        >
+          Back
+        </Button>
+        <p role="status" className="flex items-center gap-2 text-body text-(--fl-muted)">
+          {saved ? (
+            <>
+              <Check aria-hidden="true" className="size-4 text-primary" />
+              <span className="font-medium text-primary">Draft saved</span>
+            </>
+          ) : null}
+        </p>
+      </div>
     </div>
   );
 }
