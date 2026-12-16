@@ -176,7 +176,7 @@ export function PhotoTipsDialog() {
         </div>
         <DialogFooter>
           <DialogClose asChild>
-            <Button type="button" size="lg" className="rounded-xl">
+            <Button type="button" size="lg">
               Got it
             </Button>
           </DialogClose>

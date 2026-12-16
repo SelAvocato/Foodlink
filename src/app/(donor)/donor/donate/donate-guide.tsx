@@ -129,7 +129,7 @@ export function DonateGuide({
         <Button
           type="button"
           size="lg"
-          className="w-full rounded-xl px-6 font-semibold sm:w-auto"
+          className="w-full px-6 font-semibold sm:w-auto"
           onClick={onStart}
         >
           Start donation

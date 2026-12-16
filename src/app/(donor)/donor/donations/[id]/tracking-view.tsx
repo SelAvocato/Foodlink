@@ -81,7 +81,7 @@ export function TrackingView(props: TrackingViewProps) {
           {actions.showQr ? (
             <Button
               size="lg"
-              className="rounded-xl px-6 font-semibold"
+              className="px-6 font-semibold"
               disabled={props.onShowQr === undefined}
               onClick={props.onShowQr}
             >
@@ -132,7 +132,6 @@ export function TrackingView(props: TrackingViewProps) {
                 <Button
                   variant="outline"
                   size="lg"
-                  className="rounded-xl"
                   disabled={props.onCancel === undefined}
                   onClick={props.onCancel}
                 >
@@ -140,14 +139,14 @@ export function TrackingView(props: TrackingViewProps) {
                 </Button>
               ) : null}
               {actions.donateAgain ? (
-                <Button variant="outline" size="lg" className="rounded-xl" disabled>
+                <Button variant="outline" size="lg" disabled>
                   Donate again
                 </Button>
               ) : null}
-              <Button variant="outline" size="lg" className="rounded-xl" disabled>
+              <Button variant="outline" size="lg" disabled>
                 Message organization
               </Button>
-              <Button variant="outline" size="lg" className="rounded-xl" disabled>
+              <Button variant="outline" size="lg" disabled>
                 Report an incident
               </Button>
               {actions.cancelUnavailableNote ? (

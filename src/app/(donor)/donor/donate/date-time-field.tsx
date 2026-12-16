@@ -63,7 +63,7 @@ export function DateTimeField({ value, onChange, className, ...rest }: DateTimeF
   return (
     <div
       className={cn(
-        "group relative flex h-11 w-full items-center gap-3 rounded-lg border border-input bg-transparent px-4 text-base transition-colors focus-within:border-primary focus-within:ring-3 focus-within:ring-primary/25 has-[:disabled]:opacity-50 md:text-sm",
+        "group relative flex h-11 w-full items-center gap-3 rounded-sm border border-input bg-transparent px-4 text-base transition-colors focus-within:border-primary focus-within:ring-3 focus-within:ring-primary/25 has-[:disabled]:opacity-50 md:text-sm",
         invalid && "border-danger ring-3 ring-danger/20",
         className,
       )}

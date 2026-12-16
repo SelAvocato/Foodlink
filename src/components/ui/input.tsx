@@ -3,8 +3,8 @@ import { cn } from "cn"
 
 const sizeClasses = {
   default:
-    "h-11 rounded-lg border-input text-base md:text-sm aria-invalid:border-destructive aria-invalid:ring-destructive/20 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40",
-  lg: "h-12 rounded-xl border-input-strong text-base aria-invalid:border-danger aria-invalid:ring-danger/20",
+    "h-11 rounded-sm border-input text-base md:text-sm aria-invalid:border-destructive aria-invalid:ring-destructive/20 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40",
+  lg: "h-12 rounded-sm border-input-strong text-base aria-invalid:border-danger aria-invalid:ring-danger/20",
 } as const
 
 function Input({

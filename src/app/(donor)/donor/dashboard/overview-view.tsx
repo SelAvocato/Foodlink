@@ -181,7 +181,7 @@ export function OverviewView() {
     <div className="max-w-5xl space-y-8">
       <header className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
         <h1 className="font-display text-title text-foreground md:text-display">{title}</h1>
-        <Button asChild size="lg" className="rounded-xl px-6 font-semibold">
+        <Button asChild size="lg" className="px-6 font-semibold">
           <Link href="/donor/donate">Donate food</Link>
         </Button>
       </header>
@@ -260,7 +260,7 @@ export function OverviewView() {
                 asChild
                 variant="outline"
                 size="lg"
-                className="rounded-xl border-primary px-6 font-semibold text-primary hover:bg-success"
+                className="border-primary px-6 font-semibold text-primary hover:bg-success"
               >
                 <Link href="/donor/donate">Donate food</Link>
               </Button>

@@ -309,7 +309,6 @@ export function PhotoStep({
                 value={categoryCode}
                 onChange={(event) => setCategoryCode(event.target.value)}
                 disabled={categoriesLoading || categoriesError || draftId !== null || busy}
-                className="rounded-xl"
               >
                 <option value="" disabled>
                   Choose a category
@@ -376,7 +375,7 @@ export function PhotoStep({
               type="button"
               size="lg"
               variant={hasPhoto ? "outline" : undefined}
-              className="w-full rounded-xl sm:w-[14.5rem]"
+              className="w-full sm:w-[14.5rem]"
               disabled={busy}
               onClick={() => cameraInputRef.current?.click()}
             >
@@ -386,7 +385,7 @@ export function PhotoStep({
               type="button"
               size="lg"
               variant="outline"
-              className="w-full rounded-xl sm:w-[14.5rem]"
+              className="w-full sm:w-[14.5rem]"
               disabled={busy}
               onClick={() => uploadInputRef.current?.click()}
             >
@@ -451,7 +450,7 @@ export function PhotoStep({
           disabled={!screenReady}
           onClick={() => void handleScreen()}
           size="lg"
-          className="w-full rounded-xl sm:w-[14.5rem]"
+          className="w-full sm:w-[14.5rem]"
         >
           {busy ? "Screening…" : "Screen photo"}
         </Button>
