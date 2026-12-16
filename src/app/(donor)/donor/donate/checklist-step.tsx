@@ -127,6 +127,8 @@ export function ChecklistStep({
       : "Temperature °C (optional)";
   // Bumped when a load starts over: an answer that began earlier is stale.
   const loadRunRef = useRef(0);
+  const formRef = useRef<HTMLDivElement>(null);
+  const bannerRef = useRef<HTMLDivElement>(null);
 
   const fetchChecklist = useCallback(async (): Promise<ChecklistLoad> => {
     try {
@@ -182,6 +184,23 @@ export function ChecklistStep({
     launchLoad();
   }
 
+  /** A refused save moves the screen to the first invalid field, so the donor sees what to fix. */
+  function focusFirstInvalid() {
+    window.requestAnimationFrame(() => {
+      const field = formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]');
+      if (!field) return;
+      field.scrollIntoView({ block: "center" });
+      field.focus({ preventScroll: true });
+    });
+  }
+
+  // A save result (not complete, or failed) appears below the form: bring it into view.
+  useEffect(() => {
+    if (outcome !== null) {
+      bannerRef.current?.scrollIntoView({ block: "center" });
+    }
+  }, [outcome]);
+
   /** Save order: the allergens first, then the checklist. A retry repeats both. */
   async function handleContinue() {
     if (saving) return;
@@ -192,7 +211,10 @@ export function ChecklistStep({
     setConsumeByError(shelfLife);
     setStorageOtherError(storageOther);
     setAllergenOtherError(allergenOther);
-    if (shelfLife !== null || storageOther !== null || allergenOther !== null) return;
+    if (shelfLife !== null || storageOther !== null || allergenOther !== null) {
+      focusFirstInvalid();
+      return;
+    }
     // Captured before the first await: what the PATCH sends is what the wizard keeps.
     const draftBody = allergenDraftBody(form);
     const allergenCodes = draftBody.allergenCodes;
@@ -304,7 +326,7 @@ export function ChecklistStep({
             </FeedbackBanner>
           ) : (
             <>
-              <div className="mt-8 grid gap-10 lg:mx-auto lg:w-fit lg:grid-cols-[20rem_20rem] lg:gap-x-24">
+              <div ref={formRef} className="mt-8 grid gap-10 lg:mx-auto lg:w-fit lg:grid-cols-[20rem_20rem] lg:gap-x-24">
                 <fieldset className="min-w-0 lg:col-span-2">
                   <legend className="text-heading font-semibold text-(--fl-ink)">
                     Time and storage
@@ -564,19 +586,23 @@ export function ChecklistStep({
                 </fieldset>
               </div>
 
-              {outcome === null ? null : outcome.kind === "incomplete" ? (
-                <FeedbackBanner tone="warning" title="Checklist not complete yet" className="mt-8">
-                  <p>Update the answers above, then save again.</p>
-                  <ul className="mt-2 flex list-disc flex-col gap-1 pl-5">
-                    {missingMessages(outcome.missing).map((message) => (
-                      <li key={message}>{message}</li>
-                    ))}
-                  </ul>
-                </FeedbackBanner>
-              ) : (
-                <FeedbackBanner tone="error" title="Could not save the checklist" className="mt-8">
-                  {outcome.message}
-                </FeedbackBanner>
+              {outcome === null ? null : (
+                <div ref={bannerRef}>
+                  {outcome.kind === "incomplete" ? (
+                    <FeedbackBanner tone="warning" title="Checklist not complete yet" className="mt-8">
+                      <p>Update the answers above, then save again.</p>
+                      <ul className="mt-2 flex list-disc flex-col gap-1 pl-5">
+                        {missingMessages(outcome.missing).map((message) => (
+                          <li key={message}>{message}</li>
+                        ))}
+                      </ul>
+                    </FeedbackBanner>
+                  ) : (
+                    <FeedbackBanner tone="error" title="Could not save the checklist" className="mt-8">
+                      {outcome.message}
+                    </FeedbackBanner>
+                  )}
+                </div>
               )}
             </>
           )}
