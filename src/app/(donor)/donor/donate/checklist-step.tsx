@@ -465,6 +465,7 @@ export function ChecklistStep({
                         <div className="mb-2 mt-1 max-w-80">
                           <Input
                             aria-label="Describe the allergen"
+                            aria-required="true"
                             aria-invalid={allergenOtherError !== null}
                             aria-describedby={
                               allergenOtherError !== null ? "allergen-other-error" : undefined
