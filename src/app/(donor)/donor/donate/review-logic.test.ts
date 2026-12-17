@@ -4,6 +4,7 @@ import type { PickupDetails } from "./details-logic";
 import {
   formatDateTime,
   formatWindow,
+  labeledPickupLines,
   pickupLines,
   safetyLines,
   summaryLine,
@@ -190,5 +191,20 @@ describe("pickupLines", () => {
   it("leaves out an unreadable window", () => {
     const lines = pickupLines(pickup({ pickupStart: "bad" }), UTC);
     expect(lines).toEqual(["18 Mabini Street, Barangay Central", "Quezon City"]);
+  });
+});
+
+describe("labeledPickupLines", () => {
+  it("labels the window and puts street and city on one address line", () => {
+    expect(labeledPickupLines(pickup(), UTC)).toEqual([
+      "Pickup window: 4 Nov 2026 · 7:00–9:00 AM",
+      "Address: 18 Mabini Street, Barangay Central, Quezon City",
+    ]);
+  });
+
+  it("leaves out an unreadable window and keeps the address", () => {
+    expect(labeledPickupLines(pickup({ pickupStart: "bad" }), UTC)).toEqual([
+      "Address: 18 Mabini Street, Barangay Central, Quezon City",
+    ]);
   });
 });

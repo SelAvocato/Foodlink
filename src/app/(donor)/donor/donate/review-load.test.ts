@@ -83,6 +83,10 @@ describe("decideReview", () => {
         "Packaging clean · No opened food or leftovers",
       ],
       pickupLines: ["4 Nov 2026 · 7:00–9:00 AM", "18 Mabini Street, Barangay Central", "Quezon City"],
+      reviewPickupLines: [
+        "Pickup window: 4 Nov 2026 · 7:00–9:00 AM",
+        "Address: 18 Mabini Street, Barangay Central, Quezon City",
+      ],
     });
   });
 

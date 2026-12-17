@@ -102,3 +102,16 @@ export function pickupLines(pickup: PickupDetails, timeZone?: string): string[] 
   if (address.city.trim() !== "") lines.push(address.city.trim());
   return lines;
 }
+
+/** A label per pickup fact, for the review step only: the QR label keeps the plain lines. */
+export function labeledPickupLines(pickup: PickupDetails, timeZone?: string): string[] {
+  const lines: string[] = [];
+  const window = formatWindow(pickup.pickupStart, pickup.pickupEnd, timeZone);
+  if (window !== null) lines.push(`Pickup window: ${window}`);
+  // pickupLines puts a readable window first, then the street and the city.
+  const address = pickupLines(pickup, timeZone)
+    .slice(window === null ? 0 : 1)
+    .join(", ");
+  if (address !== "") lines.push(`Address: ${address}`);
+  return lines;
+}
