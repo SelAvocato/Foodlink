@@ -345,4 +345,4 @@ Before opening a PR: lint, typecheck, test and build must pass locally.
 3. Not built yet: notifications screen, messaging, incident reports, audit log viewer, achievements screen, Where Your Food Went, Donate Again, password reset
 4. UI redesign and the panel's asks (GIS map tracking, AI chat bot, native mobile app): not scoped until the updated System Structure arrives
 5. Open reassignment work: support reassignment for ASSIGNED donations and DELIVERED donations with an unfinished report, preserving assignment history
-6. Next: the donor wizard QR label (posted view and printable label) in the new look, one PR
+6. Next: the donor wizard QR label (posted view and printable label) in the new look, in its own PR
