@@ -37,11 +37,11 @@ const SCREENING_PREFIX = "Visual screening:";
 function FactList({ lines }: { lines: string[] }) {
   return (
     <ul className="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-3 text-body-lg tabular-nums text-(--fl-ink)">
-      {lines.map((line) => {
+      {lines.map((line, index) => {
         const split = line.indexOf(": ");
         if (split === -1) {
           return (
-            <li key={line} className="col-span-2">
+            <li key={`${index}-${line}`} className="col-span-2">
               {line}
             </li>
           );
@@ -52,7 +52,7 @@ function FactList({ lines }: { lines: string[] }) {
         const parts = line.startsWith("Address:") ? [value] : value.split(/(?<= [·–]) /);
         return (
           <li
-            key={line}
+            key={`${index}-${line}`}
             className={cn("col-span-2 grid grid-cols-subgrid", screening ? "items-center" : "items-baseline")}
           >
             <span className="text-right font-medium">{line.slice(0, split + 1)}</span>
@@ -63,8 +63,8 @@ function FactList({ lines }: { lines: string[] }) {
               </span>
             ) : (
               <span>
-                {parts.length === 1 ? value : parts.map((part) => (
-                  <Fragment key={part}>
+                {parts.length === 1 ? value : parts.map((part, partIndex) => (
+                  <Fragment key={`${partIndex}-${part}`}>
                     <span className="inline-block">{part}</span>{" "}
                   </Fragment>
                 ))}

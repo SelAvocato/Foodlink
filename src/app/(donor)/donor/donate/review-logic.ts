@@ -93,13 +93,7 @@ export function pickupLines(pickup: PickupDetails, timeZone?: string): string[] 
   const lines: string[] = [];
   const window = formatWindow(pickup.pickupStart, pickup.pickupEnd, timeZone);
   if (window !== null) lines.push(window);
-  const { address } = pickup;
-  const street = [address.streetLine1, address.streetLine2, address.barangay]
-    .map((part) => (part ?? "").trim())
-    .filter((part) => part !== "")
-    .join(", ");
-  if (street !== "") lines.push(street);
-  if (address.city.trim() !== "") lines.push(address.city.trim());
+  lines.push(...addressLines(pickup));
   return lines;
 }
 
@@ -108,10 +102,20 @@ export function labeledPickupLines(pickup: PickupDetails, timeZone?: string): st
   const lines: string[] = [];
   const window = formatWindow(pickup.pickupStart, pickup.pickupEnd, timeZone);
   if (window !== null) lines.push(`Pickup window: ${window}`);
-  // pickupLines puts a readable window first, then the street and the city.
-  const address = pickupLines(pickup, timeZone)
-    .slice(window === null ? 0 : 1)
-    .join(", ");
+  const address = addressLines(pickup).join(", ");
   if (address !== "") lines.push(`Address: ${address}`);
+  return lines;
+}
+
+/** The street line, then the city, each only when it has text. */
+function addressLines(pickup: PickupDetails): string[] {
+  const lines: string[] = [];
+  const { address } = pickup;
+  const street = [address.streetLine1, address.streetLine2, address.barangay]
+    .map((part) => (part ?? "").trim())
+    .filter((part) => part !== "")
+    .join(", ");
+  if (street !== "") lines.push(street);
+  if (address.city.trim() !== "") lines.push(address.city.trim());
   return lines;
 }
