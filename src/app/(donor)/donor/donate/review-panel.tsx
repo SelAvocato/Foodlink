@@ -1,5 +1,6 @@
 "use client";
 
+import { PageSkeleton, Skeleton } from "@/components/shared";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { FeedbackBanner } from "@/components/shared/feedback-banner";
 import type { AllergenOption } from "./checklist-logic";
@@ -179,7 +180,28 @@ export function ReviewPanel({
       />
     );
   }
-  if (state.status === "loading") return <p>Loading your review…</p>;
+  if (state.status === "loading") {
+    return (
+      <PageSkeleton label="Loading your review" className="gap-10">
+        <div className="flex flex-col gap-3">
+          <Skeleton className="h-9 w-64 max-w-full bg-border" />
+          <Skeleton className="h-5 w-96 max-w-full bg-border" />
+        </div>
+        <Skeleton className="h-24 bg-border" />
+        <div className="grid gap-10 xl:mx-auto xl:w-fit xl:grid-cols-[repeat(2,minmax(0,26rem))] xl:gap-x-16">
+          <Skeleton className="aspect-video w-full max-w-md bg-border xl:col-span-2" />
+          {[0, 1].map((column) => (
+            <div key={column} className="flex max-w-md flex-col gap-3">
+              <Skeleton className="h-6 w-40 bg-border" />
+              <Skeleton className="h-5 w-full bg-border" />
+              <Skeleton className="h-5 w-3/4 bg-border" />
+              <Skeleton className="h-5 w-5/6 bg-border" />
+            </div>
+          ))}
+        </div>
+      </PageSkeleton>
+    );
+  }
   if (state.status === "failed") {
     return (
       <FeedbackBanner
@@ -196,7 +218,7 @@ export function ReviewPanel({
       foodName={state.decision.foodName}
       summary={state.decision.summary}
       safetyLines={state.decision.safetyLines}
-      pickupLines={state.decision.pickupLines}
+      pickupLines={state.decision.reviewPickupLines}
       photoUrl={state.photoUrl}
       onBack={onBack}
       onEdit={onBack}

@@ -93,6 +93,23 @@ export function pickupLines(pickup: PickupDetails, timeZone?: string): string[] 
   const lines: string[] = [];
   const window = formatWindow(pickup.pickupStart, pickup.pickupEnd, timeZone);
   if (window !== null) lines.push(window);
+  lines.push(...addressLines(pickup));
+  return lines;
+}
+
+/** A label per pickup fact, for the review step only: the QR label keeps the plain lines. */
+export function labeledPickupLines(pickup: PickupDetails, timeZone?: string): string[] {
+  const lines: string[] = [];
+  const window = formatWindow(pickup.pickupStart, pickup.pickupEnd, timeZone);
+  if (window !== null) lines.push(`Pickup window: ${window}`);
+  const address = addressLines(pickup).join(", ");
+  if (address !== "") lines.push(`Address: ${address}`);
+  return lines;
+}
+
+/** The street line, then the city, each only when it has text. */
+function addressLines(pickup: PickupDetails): string[] {
+  const lines: string[] = [];
   const { address } = pickup;
   const street = [address.streetLine1, address.streetLine2, address.barangay]
     .map((part) => (part ?? "").trim())

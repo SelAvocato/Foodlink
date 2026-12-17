@@ -8,7 +8,7 @@ import {
 import { parseDraftDetails, parsePickupLoad } from "./details-logic";
 import { PLACEHOLDER_FOOD_NAME } from "./photo-step-logic";
 import { parseChecklistComplete } from "./resume-logic";
-import { pickupLines, safetyLines, summaryLine } from "./review-logic";
+import { labeledPickupLines, pickupLines, safetyLines, summaryLine } from "./review-logic";
 
 export type ReviewInput = {
   donationId: string;
@@ -31,6 +31,7 @@ export type ReviewDecision =
       summary: string;
       safetyLines: string[];
       pickupLines: string[];
+      reviewPickupLines: string[];
     }
   | { kind: "needs"; step: "checklist" | "details" }
   | { kind: "failed" };
@@ -84,5 +85,6 @@ export function decideReview(input: ReviewInput): ReviewDecision {
       timeZone: input.timeZone,
     }),
     pickupLines: pickupLines(pickupLoad.pickup, input.timeZone),
+    reviewPickupLines: labeledPickupLines(pickupLoad.pickup, input.timeZone),
   };
 }
