@@ -378,6 +378,7 @@ export function ChecklistStep({
                         {(props) => (
                           <Select
                             {...props}
+                            className="md:text-sm"
                             value={form.storageCondition}
                             disabled={fieldsDisabled}
                             onChange={(event) =>

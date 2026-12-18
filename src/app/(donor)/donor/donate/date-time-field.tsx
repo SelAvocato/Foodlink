@@ -66,7 +66,9 @@ const PICKER_BASE =
 function pickerClass(editorShown: boolean) {
   return cn(
     PICKER_BASE,
-    editorShown ? "bg-background px-3 text-base text-(--fl-ink)" : "bg-transparent opacity-0",
+    editorShown
+      ? "bg-background px-3 text-base text-(--fl-ink) md:text-sm"
+      : "bg-transparent opacity-0",
   );
 }
 
@@ -134,7 +136,7 @@ export function DateTimeField({
   return (
     <div
       className={cn(
-        "flex h-11 w-full items-center rounded-sm border border-input bg-transparent text-base transition-colors",
+        "flex h-11 w-full items-center rounded-sm border border-input bg-transparent text-base transition-colors md:text-sm",
         "focus-within:border-primary focus-within:ring-3 focus-within:ring-ring/50",
         "has-disabled:cursor-not-allowed has-disabled:opacity-50",
         invalid && "border-danger ring-3 ring-danger/20",
