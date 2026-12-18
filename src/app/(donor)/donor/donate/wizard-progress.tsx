@@ -1,6 +1,7 @@
-import { Check } from "lucide-react";
+import { CalendarClock, Camera, ClipboardCheck, PackageCheck } from "lucide-react";
 
 const STEPS = ["Photo", "Safety checklist", "Donation details", "Review & submit"];
+const ICONS = [Camera, ClipboardCheck, CalendarClock, PackageCheck];
 
 /** Where the donor is in the four steps. The same currentStep prop as before. */
 export function WizardProgress({ currentStep }: { currentStep: 1 | 2 | 3 | 4 }) {
@@ -33,6 +34,7 @@ export function WizardProgress({ currentStep }: { currentStep: 1 | 2 | 3 | 4 }) 
             const active = step === currentStep;
             const completed = step < currentStep;
             const last = step === STEPS.length;
+            const Icon = ICONS[index];
             let circle = "border-2 border-input-strong bg-card text-muted-foreground";
             if (completed) circle = "bg-primary text-primary-foreground";
             if (active) circle = "bg-primary text-primary-foreground ring-4 ring-primary/20";
@@ -48,15 +50,15 @@ export function WizardProgress({ currentStep }: { currentStep: 1 | 2 | 3 | 4 }) 
                 {last ? null : (
                   <span
                     aria-hidden="true"
-                    className={`absolute top-4.5 left-1/2 h-px w-full ${
+                    className={`absolute top-[18px] left-1/2 h-1 w-full ${
                       completed ? "bg-primary" : "bg-border"
                     }`}
                   />
                 )}
                 <span
-                  className={`relative z-10 flex size-9 items-center justify-center rounded-full text-body font-semibold ${circle}`}
+                  className={`relative z-10 flex size-10 items-center justify-center rounded-full ${circle}`}
                 >
-                  {completed ? <Check aria-hidden="true" className="size-4" /> : step}
+                  <Icon aria-hidden="true" className="size-5" />
                 </span>
                 <span className={`text-body text-balance ${text}`}>
                   {label}
