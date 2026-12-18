@@ -221,4 +221,8 @@
   html {
     @apply font-sans;
   }
+  /* Tailwind v4 resets buttons to the default arrow: show a hand on enabled clickable controls. */
+  :where(button, [role="button"], [role="tab"], [role="checkbox"], summary, select):not(:disabled, [aria-disabled="true"]) {
+    cursor: pointer;
+  }
 }
