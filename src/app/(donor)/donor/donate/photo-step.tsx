@@ -96,6 +96,7 @@ export function PhotoStep({
   const photoUrlRef = useRef<string | null>(null);
   // Bumped by restart() so a saved-photo read that began earlier is ignored.
   const photoReadRef = useRef(0);
+  const bannerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     return () => {
@@ -129,6 +130,15 @@ export function PhotoStep({
       if (photoReadRef.current === generation) applyExistingPhotoUrl(url);
     });
   }, [fetchExistingPhotoUrl, applyExistingPhotoUrl]);
+
+  // A failed or waiting result shows below the page content: bring it into view.
+  useEffect(() => {
+    if (banner === null) return;
+    const frame = window.requestAnimationFrame(() => {
+      bannerRef.current?.scrollIntoView({ block: "center" });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [banner]);
 
   const chosenCategory = categories.find((category) => category.code === categoryCode) ?? null;
 
@@ -431,17 +441,19 @@ export function PhotoStep({
       </div>
 
       {banner === null ? null : (
-        <FeedbackBanner
-          tone={banner.tone}
-          title={banner.title}
-          action={
-            banner.restart
-              ? { label: "Start a new donation", onClick: restart }
-              : undefined
-          }
-        >
-          {banner.message}
-        </FeedbackBanner>
+        <div ref={bannerRef}>
+          <FeedbackBanner
+            tone={banner.tone}
+            title={banner.title}
+            action={
+              banner.restart
+                ? { label: "Start a new donation", onClick: restart }
+                : undefined
+            }
+          >
+            {banner.message}
+          </FeedbackBanner>
+        </div>
       )}
 
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-6">
