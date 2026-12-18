@@ -19,6 +19,7 @@ type PostedViewProps = {
   foodName: string;
   portions: number;
   pickupLines: string[];
+  compact?: boolean;
 };
 
 type QrState =
@@ -45,7 +46,13 @@ async function readQrToken(donationId: string): Promise<string | null> {
 
 const QR_SIZE = 240;
 
-export function PostedView({ donationId, foodName, portions, pickupLines }: PostedViewProps) {
+export function PostedView({
+  donationId,
+  foodName,
+  portions,
+  pickupLines,
+  compact = false,
+}: PostedViewProps) {
   const [qr, setQr] = useState<QrState>({ status: "loading" });
   // A late answer from an earlier read (or after leaving the page) is dropped.
   const loadRunRef = useRef(0);
@@ -128,6 +135,7 @@ export function PostedView({ donationId, foodName, portions, pickupLines }: Post
         onPrint={ready ? () => window.print() : undefined}
         onSaveImage={handleSaveImage}
         saveDisabled={!ready}
+        compact={compact}
       />
     </div>
   );

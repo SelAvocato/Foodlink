@@ -292,7 +292,7 @@ export function TrackingScreen({ id }: { id: string }) {
           if (!open) setQrLabel(null);
         }}
       >
-        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-4xl">
+        <DialogContent className="max-h-[90vh] overflow-y-auto pt-16 sm:max-w-md print:static print:translate-none print:max-h-none print:overflow-visible">
           {/* The label carries the content; Radix still wants a title for a11y. */}
           <DialogTitle className="sr-only">Donation QR label</DialogTitle>
           {qrLabel !== null ? (
@@ -301,6 +301,7 @@ export function TrackingScreen({ id }: { id: string }) {
               foodName={qrLabel.foodName}
               portions={qrLabel.portions}
               pickupLines={qrLabel.pickupLines}
+              compact
             />
           ) : null}
         </DialogContent>
