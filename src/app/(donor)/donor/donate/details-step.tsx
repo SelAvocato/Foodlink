@@ -1,12 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Check } from "lucide-react";
+import { Check, MapPin } from "lucide-react";
 import { LocationPicker, type FlyTarget, type MapPoint } from "@/components/map/location-picker";
 import { FormField } from "@/components/shared";
 import { FeedbackBanner } from "@/components/shared/feedback-banner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { cn } from "@/lib/utils";
 import { DateTimeField } from "./date-time-field";
 import {
   formatPin,
@@ -474,27 +475,49 @@ export function DetailsStep({
                   />
                 )}
               </FormField>
-            </div>
 
-            <div className="mt-8 flex flex-col gap-3">
-              <p className="text-body font-medium text-(--fl-ink)">Pickup map pin (optional)</p>
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-6">
-                <p className="text-body text-(--fl-muted)">
-                  {pin === null ? "No pin set yet" : `Pin set: ${formatPin(pin)}`}
-                </p>
-                <Button
-                  type="button"
-                  variant="outline"
-                  aria-expanded={mapOpen}
-                  disabled={fieldsDisabled}
-                  onClick={() => setMapOpen((open) => !open)}
-                >
-                  {mapOpen ? "Close map" : "Set location on map"}
-                </Button>
-              </div>
+              <FormField label="Pickup map pin (optional)" size="lg">
+                {(props) => (
+                  <div
+                    className={cn(
+                      "flex h-11 w-full items-center overflow-hidden rounded-sm border border-input bg-transparent transition-colors",
+                      "focus-within:border-primary focus-within:ring-3 focus-within:ring-ring/50",
+                      "has-disabled:cursor-not-allowed has-disabled:opacity-50",
+                    )}
+                  >
+                    <div className="flex h-full min-w-0 flex-1 items-center gap-2 px-3">
+                      <MapPin
+                        aria-hidden="true"
+                        className={cn("size-5 shrink-0", pin ? "text-primary" : "text-(--fl-muted)")}
+                      />
+                      <span
+                        tabIndex={pin === null ? undefined : 0}
+                        className={cn(
+                          "min-w-0 flex-1 overflow-x-auto whitespace-nowrap text-base tabular-nums outline-none md:text-sm [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
+                          pin ? "text-(--fl-muted)" : "text-muted-foreground",
+                        )}
+                      >
+                        {pin === null ? "No pin set yet" : formatPin(pin)}
+                      </span>
+                    </div>
+                    <span aria-hidden="true" className="h-5 w-px shrink-0 bg-input" />
+                    <button
+                      id={props.id}
+                      type="button"
+                      aria-expanded={mapOpen}
+                      disabled={fieldsDisabled}
+                      onClick={() => setMapOpen((open) => !open)}
+                      className="h-full shrink-0 px-4 text-base font-medium text-primary outline-none transition-colors hover:bg-muted focus-visible:bg-muted disabled:cursor-not-allowed md:text-sm"
+                    >
+                      {mapOpen ? "Close map" : pin === null ? "Set on map" : "Change pin"}
+                    </button>
+                  </div>
+                )}
+              </FormField>
+
               {mapOpen ? (
-                <div className="mt-2 flex flex-col gap-4">
-                  <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
+                <div className="flex flex-col gap-3 lg:col-span-2">
+                  <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
                     <Button
                       type="button"
                       variant="outline"
