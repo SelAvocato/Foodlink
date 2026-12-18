@@ -1,6 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type ChangeEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ChangeEvent,
+} from "react";
 import { Camera, CircleAlert } from "lucide-react";
 import { FeedbackBanner } from "@/components/shared/feedback-banner";
 import { Button } from "@/components/ui/button";
@@ -71,6 +78,19 @@ const WAITING_BANNER: StepBanner = {
   message: "An admin will review your photo.",
   restart: false,
 };
+
+/** True on phones and tablets: only there does the camera input open the camera. */
+function useCoarsePointer(): boolean {
+  return useSyncExternalStore(
+    (onChange) => {
+      const query = window.matchMedia("(pointer: coarse)");
+      query.addEventListener("change", onChange);
+      return () => query.removeEventListener("change", onChange);
+    },
+    () => window.matchMedia("(pointer: coarse)").matches,
+    () => false,
+  );
+}
 
 export function PhotoStep({
   categories,
@@ -270,6 +290,7 @@ export function PhotoStep({
   }
 
   const hasPhoto = photoFile !== null || existingPhotoUrl !== null;
+  const coarsePointer = useCoarsePointer();
 
   const screenReady = canScreenPhoto({
     hasCategory: chosenCategory !== null,
@@ -307,9 +328,12 @@ export function PhotoStep({
           ) : null}
 
           <h2 className="text-2xl font-semibold text-(--fl-ink)">Add a clear food photo</h2>
-          <p className="mt-2 text-body text-(--fl-muted)">
-            Show the food and its packaging in good light. <PhotoTipsDialog />
-          </p>
+          <div className="mt-2 flex flex-wrap items-center justify-between gap-x-6 gap-y-1">
+            <p className="text-body text-(--fl-muted)">
+              Show the food and its packaging in good light.
+            </p>
+            <PhotoTipsDialog />
+          </div>
 
           <div className="mt-6 flex flex-col gap-2">
             <Label htmlFor="food-category">Food category</Label>
@@ -381,20 +405,22 @@ export function PhotoStep({
             className="mt-6 flex flex-col gap-3 sm:flex-row"
             aria-describedby={fileError === null ? undefined : "photo-error"}
           >
+            {coarsePointer ? (
+              <Button
+                type="button"
+                size="lg"
+                variant={hasPhoto ? "outline" : undefined}
+                className="w-full sm:w-[14.5rem]"
+                disabled={busy}
+                onClick={() => cameraInputRef.current?.click()}
+              >
+                Take photo
+              </Button>
+            ) : null}
             <Button
               type="button"
               size="lg"
-              variant={hasPhoto ? "outline" : undefined}
-              className="w-full sm:w-[14.5rem]"
-              disabled={busy}
-              onClick={() => cameraInputRef.current?.click()}
-            >
-              Take photo
-            </Button>
-            <Button
-              type="button"
-              size="lg"
-              variant="outline"
+              variant={hasPhoto || coarsePointer ? "outline" : undefined}
               className="w-full sm:w-[14.5rem]"
               disabled={busy}
               onClick={() => uploadInputRef.current?.click()}

@@ -1,7 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { Check, X } from "lucide-react";
+import { Check, CircleQuestionMark, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -150,8 +150,9 @@ export function PhotoTipsDialog() {
       <DialogTrigger asChild>
         <button
           type="button"
-          className="rounded-sm font-medium text-primary underline underline-offset-4 outline-none hover:text-(--fl-ink) focus-visible:ring-2 focus-visible:ring-primary"
+          className="inline-flex items-center gap-1.5 rounded-sm text-body font-medium text-primary outline-none hover:text-(--fl-ink) focus-visible:ring-2 focus-visible:ring-primary"
         >
+          <CircleQuestionMark aria-hidden="true" className="size-4 shrink-0" />
           How to take a good photo
         </button>
       </DialogTrigger>
