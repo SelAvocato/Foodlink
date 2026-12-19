@@ -3,7 +3,7 @@
 Living notes for teammates and AI tools. Read this before making changes.
 Keep it short. When a PR changes a decision, a rule or a gotcha below, update this file in the same PR.
 
-Last updated: 2026-12-18
+Last updated: 2026-12-19
 
 ## 1. What FoodLink is
 
@@ -317,6 +317,7 @@ Before opening a PR: lint, typecheck, test and build must pass locally.
 | Dec 18 | The pickup map pin on the donate wizard details step (details-step.tsx; branch fix/pin-field) is now one field in the address grid, beside City, in the same look as the date-time field: a map-pin icon (green once a pin is set), the coordinates in muted text that slide sideways with no scrollbar and take keyboard focus once a pin is set, a thin divider, and an action that reads Set on map, Change pin or Close map. Use my current location and its hint moved into the opened map panel, which spans both columns. The text size follows the shared Input. Behavior (state, geolocation, save order, the map picker) is unchanged; no logic, API or db change. Decision: Braylle. |
 | Dec 18 | Text size on donate wizard steps 2 and 3 is now one rule (branch fix/wizard-field-fonts): form controls are 16 px below 768 px and 14 px from 768 px up, the same as the shared Input. The date-time field (date-time-field.tsx, used by Pickup starts and ends on step 3 and Time prepared and Consume-by on step 2) was hard-coded 16 px and now follows that rule, including its fallback editor. The Storage condition select on step 2 gets the same through a className from checklist-step.tsx. The shared Select (src/components/ui/select.tsx) is still 16 px at every width and the step 1 category select has the same, so a later PR can fix the shared one; checkbox and radio option labels stay at body-lg on purpose. No logic, API or db change. Decision: Braylle. |
 | Dec 18 | The donate wizard review step (step 4, review-step.tsx only; branch feat/review-step-hero) is redesigned and replaces the Dec 17 layout. The photo is a large panel on the left from 1024 px with the screening result on it, the food name and summary chips sit on the right, pickup details are one green panel with the window time in large type, food safety reads as rows with a label and a value, and the confirmation is a bordered card above Submit and Back. This screen goes beyond the team look rules on purpose (a tinted panel, a bordered confirmation card, shadows, larger type, a size-5 checkbox); this screen only, other screens keep the look rules. No logic, API or database change; the summary chips are split from the summary line on a middle dot for display only. Decision: Braylle. |
+| Dec 19 | On the donate wizard review step (step 4, review-step.tsx only; branch feat/review-photo-sticky) the photo panel is now sticky from 1024 px up, 96 px below the top so it clears the 78 px donor header, so it stays in view while the page scrolls past the pickup and food safety sections; below 1024 px the layout is a single column and nothing sticks. Look-only: props, logic and the right column are unchanged. Decision: Braylle. |
 
 ## 10. Open questions
 
