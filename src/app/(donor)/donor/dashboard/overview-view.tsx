@@ -225,7 +225,7 @@ function JourneyStepper({ step }: { step: number }) {
       <p className="sr-only">
         Step {step + 1} of {JOURNEY_LABELS.length}: {JOURNEY_LABELS[step]}
       </p>
-      <ol aria-hidden className="mt-6 grid grid-cols-5">
+      <ol aria-hidden className="isolate mt-6 grid grid-cols-5">
         {JOURNEY_LABELS.map((label, index) => {
           const look = lookFor(index);
           const reached = index <= step;
