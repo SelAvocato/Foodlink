@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   DONOR_DONATION_TAB_STATUSES,
   donorDonationListQuerySchema,
+  donorDonationSortDirections,
+  donorDonationSortKeys,
   donorDonationTabs,
 } from "./donor-donation-list";
 import { DonationStatus } from "./enums";
@@ -56,8 +58,37 @@ describe("donorDonationListQuerySchema", () => {
     expect(parsed.success).toBe(false);
   });
 
-  it.each(["tab", "sort", "offset", "counts"])("rejects the unknown key %s", (key) => {
+  it.each(["tab", "offset", "counts", "order"])("rejects the unknown key %s", (key) => {
     expect(parse({ [key]: "x" }).success).toBe(false);
+  });
+
+  it.each(donorDonationSortKeys)("accepts the sort key %s with a direction", (sort) => {
+    for (const dir of donorDonationSortDirections) {
+      expect(parseOk({ sort, dir })).toMatchObject({ sort, dir });
+    }
+  });
+
+  it.each(donorDonationSortKeys)("rejects the sort key %s without a direction", (sort) => {
+    expect(parse({ sort }).success).toBe(false);
+  });
+
+  it.each(donorDonationSortDirections)("rejects the direction %s without a sort key", (dir) => {
+    expect(parse({ dir }).success).toBe(false);
+  });
+
+  it("rejects an unknown sort key even with a direction", () => {
+    expect(parse({ sort: "updatedAt", dir: "asc" }).success).toBe(false);
+  });
+
+  it("rejects an unknown direction even with a sort key", () => {
+    expect(parse({ sort: "name", dir: "up" }).success).toBe(false);
+  });
+
+  it("leaves sort and dir undefined when no sort is sent", () => {
+    const query = parseOk();
+
+    expect(query.sort).toBeUndefined();
+    expect(query.dir).toBeUndefined();
   });
 
   it("rejects a status that does not belong to the chosen tab", () => {

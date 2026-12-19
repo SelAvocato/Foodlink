@@ -118,6 +118,13 @@ describe("buildListQuery", () => {
 
   it("sends only tab, page and page size by default", () => {
     expect(buildListQuery(base)).toBe("tab=active&page=1&pageSize=20");
+    expect(buildListQuery({ ...base, sort: null })).toBe("tab=active&page=1&pageSize=20");
+  });
+
+  it("adds sort and dir when a sort is given", () => {
+    expect(
+      buildListQuery({ ...base, sort: { key: "pickupEnd", direction: "desc" } }),
+    ).toBe("tab=active&sort=pickupEnd&dir=desc&page=1&pageSize=20");
   });
 
   it("trims the search and leaves a blank one out", () => {
@@ -150,6 +157,7 @@ describe("buildListQuery", () => {
       buildListQuery(base),
       buildListQuery({ ...base, tab: "drafts", search: "#9FC0", status: DonationStatus.SCREENED }),
       buildListQuery({ ...base, tab: "not_completed", page: 3, pageSize: 50 }),
+      buildListQuery({ ...base, sort: { key: "pickupStart", direction: "asc" } }),
     ];
     for (const query of queries) {
       const parsed = donorDonationListQuerySchema.safeParse(
@@ -231,13 +239,36 @@ describe("mapRow", () => {
     expect(row.pickup).not.toBe("—");
   });
 
-  it("shows a dash when a pickup end is missing", () => {
+  it("shows a dash for the window when a pickup end is missing", () => {
     expect(mapRow(item({ pickupStart: null }), "UTC").pickup).toBe("—");
     expect(mapRow(item({ pickupEnd: null }), "UTC").pickup).toBe("—");
   });
 
-  it("shows a dash when a pickup date cannot be read", () => {
+  it("shows a dash for the window when a pickup date cannot be read", () => {
     expect(mapRow(item({ pickupStart: "not-a-date" }), "UTC").pickup).toBe("—");
+  });
+
+  it("writes each pickup date with the given time zone", () => {
+    const row = mapRow(item(), "UTC");
+    expect(row.pickupStart).toBe(formatDateTime("2026-11-04T15:00:00.000Z", "UTC"));
+    expect(row.pickupEnd).toBe(formatDateTime("2026-11-04T17:00:00.000Z", "UTC"));
+    expect(row.pickupStart).not.toBe("—");
+  });
+
+  it("shows a dash for a pickup date that is missing", () => {
+    const row = mapRow(item({ pickupStart: null }), "UTC");
+    expect(row.pickupStart).toBe("—");
+    expect(row.pickupEnd).not.toBe("—");
+    expect(mapRow(item({ pickupEnd: null }), "UTC").pickupEnd).toBe("—");
+  });
+
+  it("shows a dash for a pickup date that cannot be read", () => {
+    expect(mapRow(item({ pickupStart: "not-a-date" }), "UTC").pickupStart).toBe("—");
+  });
+
+  it("keeps the raw status for the pill shade", () => {
+    const row = mapRow(item({ status: DonationStatus.ASSIGNED }), "UTC");
+    expect(row.statusCode).toBe(DonationStatus.ASSIGNED);
   });
 
   it("links DRAFT and SCREENED rows to the wizard with the draft id", () => {

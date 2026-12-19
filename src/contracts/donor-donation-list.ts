@@ -32,6 +32,20 @@ export const DONOR_DONATION_TAB_STATUSES: Readonly<
   ],
 };
 
+/** The sort keys of the My donations table. */
+export const donorDonationSortKeys = [
+  "code",
+  "name",
+  "portions",
+  "pickupStart",
+  "pickupEnd",
+  "status",
+] as const;
+export type DonorDonationSortKey = (typeof donorDonationSortKeys)[number];
+
+export const donorDonationSortDirections = ["asc", "desc"] as const;
+export type DonorDonationSortDirection = (typeof donorDonationSortDirections)[number];
+
 /**
  * Search text for the food name or the donation id. It is trimmed, a leading "#"
  * is removed (the screen shows the short code with one), and blank becomes
@@ -54,6 +68,8 @@ export const donorDonationListQuerySchema = z
     tab: z.enum(donorDonationTabs).default("active"),
     q: donorDonationSearch.optional(),
     status: z.enum(DonationStatus).optional(),
+    sort: z.enum(donorDonationSortKeys).optional(),
+    dir: z.enum(donorDonationSortDirections).optional(),
     page: z.coerce
       .number()
       .int("The page must be a whole number")
@@ -71,7 +87,11 @@ export const donorDonationListQuerySchema = z
     (query) =>
       query.status === undefined || DONOR_DONATION_TAB_STATUSES[query.tab].includes(query.status),
     { message: "The status does not belong to the selected tab", path: ["status"] },
-  );
+  )
+  .refine((query) => (query.sort === undefined) === (query.dir === undefined), {
+    message: "Send sort and dir together",
+    path: ["sort"],
+  });
 export type DonorDonationListQuery = z.infer<typeof donorDonationListQuerySchema>;
 
 /**

@@ -1,12 +1,16 @@
 import { useId, type KeyboardEvent, type ReactNode } from "react";
 import Link from "next/link";
-import { ArrowRight, Clock, Search } from "lucide-react";
+import { ArrowRight, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 import { EmptyState } from "@/components/shared/empty-state";
 import type { TabItem } from "@/components/shared/tab-bar";
+import { SortableTable, type SortableColumn } from "@/components/shared/sortable-table";
+import type { SortState } from "@/components/shared/sortable-table-logic";
+import { StatusBadge } from "@/components/ui/status-badge";
+import { DonationStatus } from "@/contracts/enums";
 
 /** One table row, already formatted for display. */
 export type DonationRowView = {
@@ -18,8 +22,13 @@ export type DonationRowView = {
   portions: number;
   /** Status label, e.g. "Assigned". */
   status: string;
-  /** The pickup window as text, or a dash. */
+  /** The raw status for the pill shade; null for a status this screen does not know. */
+  statusCode: DonationStatus | null;
+  /** The whole pickup window as one text, or a dash. The donor overview reads it; the table does not. */
   pickup: string;
+  /** Pickup start and end as text, or a dash. */
+  pickupStart: string;
+  pickupEnd: string;
   /** The row's link: Resume draft for drafts, Track donation for every other row. */
   action: { label: string; href: string } | null;
 };
@@ -32,6 +41,14 @@ export type HighlightCardView = {
   text: string;
   actions: { label: string; href?: string; arrow?: boolean }[];
 };
+
+export type DonationSortKey =
+  | "code"
+  | "name"
+  | "portions"
+  | "pickupStart"
+  | "pickupEnd"
+  | "status";
 
 export type DonationsViewProps = {
   tabs: TabItem[];
@@ -52,10 +69,10 @@ export type DonationsViewProps = {
   body?: ReactNode;
   /** Summary cards under the table (Figma p12). */
   highlights?: HighlightCardView[];
+  /** The sort buttons show only when onSortChange is passed. */
+  sort?: SortState<DonationSortKey> | null;
+  onSortChange?: (next: SortState<DonationSortKey> | null) => void;
 };
-
-/** A pickup of a dash or an empty string means the row has no pickup window to show. */
-const NO_PICKUP = /^[-\u2012-\u2015]?$/;
 
 const SKELETON_BAR = "animate-pulse rounded-sm bg-border motion-reduce:animate-none";
 
@@ -65,78 +82,88 @@ const HIDDEN_ON_TAB: Record<string, string> = {
   not_completed: "Not completed",
 };
 
-function portionsText(count: number): string {
-  return `${count} ${count === 1 ? "portion" : "portions"}`;
-}
-
 export type DonationsSkeletonProps = { rows?: number; label?: string };
 
-/** Loading placeholder shaped like the donation cards. Announces itself to assistive tech once. */
+/** Loading placeholder shaped like the donations table. Announces itself to assistive tech once. */
 export function DonationsSkeleton({
   rows = 4,
   label = "Loading donations",
 }: DonationsSkeletonProps) {
   const keys = Array.from({ length: rows }, (_value, index) => index);
   return (
-    <div role="status" aria-busy="true" className="flex flex-col gap-4">
+    <div role="status" aria-busy="true">
       <span className="sr-only">{label}...</span>
-      {keys.map((key) => (
-        <div
-          key={key}
-          aria-hidden
-          className="overflow-hidden rounded-2xl bg-card shadow-sm ring-1 ring-border"
-        >
-          <div className="h-10 bg-primary/20" />
-          <div className="flex flex-col gap-3 p-4 md:p-5">
-            <div className={cn("h-6 w-1/2", SKELETON_BAR)} />
-            <div className={cn("h-4 w-1/3", SKELETON_BAR)} />
-            <div className={cn("h-4 w-2/5", SKELETON_BAR)} />
-          </div>
+      <div aria-hidden className="overflow-hidden">
+        <div className="min-w-[48rem]">
+          <div className="h-11 bg-primary/20" />
+          {keys.map((key) => (
+            <div
+              key={key}
+              className="flex items-center gap-4 border-b border-border px-3 py-4 md:px-4"
+            >
+              <div className={cn("h-4 w-20 shrink-0", SKELETON_BAR)} />
+              <div className={cn("h-4 flex-1", SKELETON_BAR)} />
+              <div className={cn("h-4 w-10 shrink-0", SKELETON_BAR)} />
+              <div className={cn("h-4 w-36 shrink-0", SKELETON_BAR)} />
+              <div className={cn("h-4 w-36 shrink-0", SKELETON_BAR)} />
+              <div className={cn("h-6 w-20 shrink-0", SKELETON_BAR)} />
+            </div>
+          ))}
         </div>
-      ))}
+      </div>
     </div>
   );
 }
 
-function DonationCard({ row }: { row: DonationRowView }) {
-  const hasPickup = !NO_PICKUP.test(row.pickup.trim());
-  return (
-    <li className="overflow-hidden rounded-2xl bg-card shadow-sm ring-1 ring-border">
-      <div className="flex items-center justify-between gap-3 bg-primary px-4 py-2.5 md:px-5">
-        <span className="text-sm font-medium tabular-nums text-primary-foreground/85">
-          {row.code}
-        </span>
-        <span className="rounded-full bg-card px-3 py-1 text-sm font-medium text-primary">
-          {row.status}
-        </span>
-      </div>
-      <div className="flex flex-col gap-3 p-4 md:flex-row md:items-center md:justify-between md:p-5">
-        <div className="flex min-w-0 flex-col gap-1.5">
-          <h2 className="text-balance text-xl font-semibold text-foreground">{row.name}</h2>
-          <p className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
-            <span>{row.category}</span>
-            <span className="tabular-nums">{portionsText(row.portions)}</span>
-          </p>
-          {hasPickup ? (
-            <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
-              <Clock aria-hidden className="size-4 text-primary" />
-              <span className="text-muted-foreground">Pickup window</span>
-              <span className="font-medium tabular-nums text-foreground">{row.pickup}</span>
-            </p>
-          ) : null}
-        </div>
-        {row.action ? (
-          <Button asChild variant="outline" className="w-full md:w-auto md:min-w-40">
-            <Link href={row.action.href}>
-              {row.action.label}
-              <ArrowRight aria-hidden className="size-4" />
-            </Link>
-          </Button>
-        ) : null}
-      </div>
-    </li>
-  );
-}
+const PILL_SOFT = "h-7 text-primary";
+const PILL_OUTLINE = "h-7 border border-border bg-transparent text-muted-foreground";
+
+/** Stage shades of the one green; the status text always names the stage. */
+const STATUS_PILL: Record<DonationStatus, string> = {
+  [DonationStatus.DRAFT]: cn(PILL_SOFT, "bg-primary/10"),
+  [DonationStatus.SCREENED]: cn(PILL_SOFT, "bg-primary/10"),
+  [DonationStatus.POSTED]: cn(PILL_SOFT, "bg-primary/20"),
+  [DonationStatus.ACCEPTED]: cn(PILL_SOFT, "bg-primary/20"),
+  [DonationStatus.ASSIGNED]: "h-7 bg-primary/40 text-foreground",
+  [DonationStatus.PICKED_UP]: "h-7 bg-primary/40 text-foreground",
+  [DonationStatus.DELIVERED]: "h-7 bg-primary text-primary-foreground",
+  [DonationStatus.CLOSED]: "h-7 bg-primary text-primary-foreground",
+  [DonationStatus.REJECTED]: "h-7 bg-error text-error-foreground",
+  [DonationStatus.DECLINED]: "h-7 bg-error text-error-foreground",
+  [DonationStatus.REJECTED_AT_PICKUP]: "h-7 bg-error text-error-foreground",
+  [DonationStatus.CANCELLED]: PILL_OUTLINE,
+  [DonationStatus.EXPIRED]: PILL_OUTLINE,
+};
+
+const COLUMNS: SortableColumn<DonationRowView, DonationSortKey>[] = [
+  {
+    key: "code",
+    header: "Code",
+    render: (row) => <span className="whitespace-nowrap font-medium">{row.code}</span>,
+  },
+  {
+    key: "name",
+    header: "Donation",
+    render: (row) => (
+      <>
+        <span className="block text-pretty font-medium">{row.name}</span>
+        <span className="block text-muted-foreground">{row.category}</span>
+      </>
+    ),
+  },
+  { key: "portions", header: "Portions", align: "center", render: (row) => row.portions },
+  { key: "pickupStart", header: "Pickup start", render: (row) => <span className="whitespace-nowrap">{row.pickupStart}</span> },
+  { key: "pickupEnd", header: "Pickup end", render: (row) => <span className="whitespace-nowrap">{row.pickupEnd}</span> },
+  {
+    key: "status",
+    header: "Status",
+    render: (row) => (
+      <StatusBadge className={row.statusCode ? STATUS_PILL[row.statusCode] : PILL_OUTLINE}>
+        {row.status}
+      </StatusBadge>
+    ),
+  },
+];
 
 /** Underline tabs: same roles and arrow keys as the shared TabBar. */
 function DonationTabs({
@@ -277,10 +304,10 @@ function pageWindow(page: number, count: number): PageSlot[] {
 }
 
 const PAGER_BUTTON =
-  "inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg px-3 text-sm font-medium text-primary transition-colors hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40 disabled:hover:bg-transparent";
+  "inline-flex min-h-11 min-w-11 items-center justify-center rounded-full px-3 text-sm font-medium text-primary transition-colors hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40 disabled:hover:bg-transparent";
 
 const PAGER_OUTLINE =
-  "inline-flex min-h-11 items-center justify-center rounded-lg border border-primary px-4 text-sm font-medium text-primary transition-colors hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40 disabled:hover:bg-transparent";
+  "inline-flex min-h-11 items-center justify-center rounded-full border border-primary px-3 text-sm font-medium text-primary transition-colors hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40 disabled:hover:bg-transparent";
 
 function DonationsPager({
   summary,
@@ -295,7 +322,7 @@ function DonationsPager({
 }) {
   if (pageCount <= 1) {
     return (
-      <p className="border-t border-border pt-4 text-sm tabular-nums text-muted-foreground">
+      <p className="border-t border-border pt-3 text-sm tabular-nums text-muted-foreground">
         {summary}
       </p>
     );
@@ -303,7 +330,7 @@ function DonationsPager({
   return (
     <nav
       aria-label="Pagination"
-      className="flex flex-col gap-3 border-t border-border pt-4 sm:flex-row sm:items-center sm:justify-between"
+      className="flex flex-col gap-3 border-t border-border pt-3 sm:flex-row sm:items-center sm:justify-between"
     >
       <p className="text-sm tabular-nums text-muted-foreground">{summary}</p>
       <div className="hidden items-center gap-1 sm:flex">
@@ -322,6 +349,7 @@ function DonationsPager({
               type="button"
               className={cn(
                 PAGER_BUTTON,
+                "size-11 px-0",
                 slot === page &&
                   "bg-primary font-semibold text-primary-foreground hover:bg-primary",
               )}
@@ -377,6 +405,10 @@ function DonationsPager({
 
 export function DonationsView(props: DonationsViewProps) {
   const { rows } = props;
+  const rowHint =
+    props.tab === "drafts"
+      ? "Click any row to continue that draft."
+      : "Click any row to track that donation.";
   const highlights = (props.highlights ?? []).filter(
     (card) => card.label !== HIDDEN_ON_TAB[props.tab],
   );
@@ -388,6 +420,9 @@ export function DonationsView(props: DonationsViewProps) {
             <h1 className="text-balance text-display font-semibold">My donations</h1>
             <p className="mt-1 text-pretty text-body text-primary-foreground/90">
               Follow every donation, from draft to documented distribution.
+            </p>
+            <p className="mt-2 text-pretty text-sm text-primary-foreground/85">
+              {rowHint}
             </p>
           </div>
           <Button
@@ -429,11 +464,15 @@ export function DonationsView(props: DonationsViewProps) {
           />
         ) : (
           <>
-            <ul className="flex flex-col gap-4">
-              {rows.map((row) => (
-                <DonationCard key={row.id} row={row} />
-              ))}
-            </ul>
+            <SortableTable
+              caption="Your donations"
+              rows={rows}
+              columns={COLUMNS}
+              getRowKey={(row) => row.id}
+              rowLink={(row) => row.action}
+              sort={props.sort}
+              onSortChange={props.onSortChange}
+            />
             <DonationsPager
               summary={props.summary}
               page={props.page}

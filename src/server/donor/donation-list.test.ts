@@ -120,6 +120,27 @@ describe("getDonorDonationList", () => {
     expect(result).toMatchObject({ tab: "active", page: 1, pageSize: 20, total: 1 });
   });
 
+  it("passes a sort and direction to the store as one sort object", async () => {
+    const { store, findPage } = fakeStore();
+
+    await getDonorDonationList(
+      { store },
+      { donorId: DONOR_ID, query: query({ sort: "pickupEnd", dir: "desc" }) },
+    );
+
+    expect(findPage).toHaveBeenCalledWith(
+      expect.objectContaining({ sort: { key: "pickupEnd", direction: "desc" } }),
+    );
+  });
+
+  it("leaves the store sort undefined when no sort is sent", async () => {
+    const { store, findPage } = fakeStore();
+
+    await getDonorDonationList({ store }, { donorId: DONOR_ID, query: query() });
+
+    expect(findPage).toHaveBeenCalledWith(expect.objectContaining({ sort: undefined }));
+  });
+
   it("returns an empty page past the end with the true total", async () => {
     const { store } = fakeStore({ rows: [], total: 42 });
 

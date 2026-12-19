@@ -3,6 +3,8 @@ import { DonationStatus } from "@/contracts/enums";
 import {
   DONOR_DONATION_TAB_STATUSES,
   donorDonationTabs,
+  type DonorDonationSortDirection,
+  type DonorDonationSortKey,
   type DonorDonationTab,
   type DonorDonationTabCounts,
 } from "@/contracts/donor-donation-list";
@@ -139,6 +141,7 @@ export function buildListQuery(input: {
   status: string;
   page: number;
   pageSize: number;
+  sort?: { key: DonorDonationSortKey; direction: DonorDonationSortDirection } | null;
 }): string {
   const params = new URLSearchParams();
   params.set("tab", input.tab);
@@ -147,6 +150,10 @@ export function buildListQuery(input: {
   // A status from another tab would be a 400, so it is dropped here.
   if (input.status !== "" && statusBelongsToTab(input.tab, input.status)) {
     params.set("status", input.status);
+  }
+  if (input.sort !== undefined && input.sort !== null) {
+    params.set("sort", input.sort.key);
+    params.set("dir", input.sort.direction);
   }
   params.set("page", String(input.page));
   params.set("pageSize", String(input.pageSize));
@@ -189,6 +196,10 @@ function isDraftStatus(status: string): boolean {
   return status === DonationStatus.DRAFT || status === DonationStatus.SCREENED;
 }
 
+function formatPickup(iso: string | null, timeZone?: string): string {
+  return (iso === null ? null : formatDateTime(iso, timeZone)) ?? DASH;
+}
+
 export function mapRow(item: DonationListItemJson, timeZone?: string): DonationRowView {
   const pickupText =
     item.pickupStart !== null && item.pickupEnd !== null
@@ -201,7 +212,10 @@ export function mapRow(item: DonationListItemJson, timeZone?: string): DonationR
     category: item.category,
     portions: item.portions,
     status: statusLabel(item.status),
+    statusCode: isStatus(item.status) ? item.status : null,
     pickup: pickupText ?? DASH,
+    pickupStart: formatPickup(item.pickupStart, timeZone),
+    pickupEnd: formatPickup(item.pickupEnd, timeZone),
     // Drafts resume the wizard; every other row opens its tracking screen (p13).
     action: isDraftStatus(item.status)
       ? {
