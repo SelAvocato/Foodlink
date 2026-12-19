@@ -114,7 +114,7 @@ export function ReviewStep({
       </div>
 
       <div className="grid max-w-5xl gap-8 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)] lg:gap-12 xl:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]">
-        <div className={cn("relative w-full self-start", portrait && photoUrl !== null && "max-w-xs")}>
+        <div className={cn("relative w-full self-start lg:sticky lg:top-24", portrait && photoUrl !== null && "max-w-xs")}>
           {photoUrl === null ? (
             <div className="flex aspect-[4/3] w-full flex-col items-center justify-center gap-2 rounded-2xl bg-(--fl-ink)/5 text-(--fl-muted)">
               <ImageOff aria-hidden="true" className="size-8" />
