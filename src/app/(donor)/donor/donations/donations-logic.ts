@@ -189,6 +189,10 @@ function isDraftStatus(status: string): boolean {
   return status === DonationStatus.DRAFT || status === DonationStatus.SCREENED;
 }
 
+function formatPickup(iso: string | null, timeZone?: string): string {
+  return (iso === null ? null : formatDateTime(iso, timeZone)) ?? DASH;
+}
+
 export function mapRow(item: DonationListItemJson, timeZone?: string): DonationRowView {
   const pickupText =
     item.pickupStart !== null && item.pickupEnd !== null
@@ -201,7 +205,10 @@ export function mapRow(item: DonationListItemJson, timeZone?: string): DonationR
     category: item.category,
     portions: item.portions,
     status: statusLabel(item.status),
+    statusCode: isStatus(item.status) ? item.status : null,
     pickup: pickupText ?? DASH,
+    pickupStart: formatPickup(item.pickupStart, timeZone),
+    pickupEnd: formatPickup(item.pickupEnd, timeZone),
     // Drafts resume the wizard; every other row opens its tracking screen (p13).
     action: isDraftStatus(item.status)
       ? {
