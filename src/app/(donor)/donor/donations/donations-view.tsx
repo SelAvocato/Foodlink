@@ -304,10 +304,10 @@ function pageWindow(page: number, count: number): PageSlot[] {
 }
 
 const PAGER_BUTTON =
-  "inline-flex min-h-9 min-w-9 items-center justify-center rounded-full px-3 text-sm font-medium text-primary transition-colors hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40 disabled:hover:bg-transparent";
+  "inline-flex min-h-11 min-w-11 items-center justify-center rounded-full px-3 text-sm font-medium text-primary transition-colors hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40 disabled:hover:bg-transparent";
 
 const PAGER_OUTLINE =
-  "inline-flex min-h-10 items-center justify-center rounded-full border border-primary px-3 text-sm font-medium text-primary transition-colors hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40 disabled:hover:bg-transparent";
+  "inline-flex min-h-11 items-center justify-center rounded-full border border-primary px-3 text-sm font-medium text-primary transition-colors hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40 disabled:hover:bg-transparent";
 
 function DonationsPager({
   summary,
@@ -349,7 +349,7 @@ function DonationsPager({
               type="button"
               className={cn(
                 PAGER_BUTTON,
-                "size-9 px-0",
+                "size-11 px-0",
                 slot === page &&
                   "bg-primary font-semibold text-primary-foreground hover:bg-primary",
               )}
