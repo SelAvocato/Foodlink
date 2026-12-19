@@ -1,5 +1,10 @@
 import { z } from "zod";
-import { DONOR_DONATION_TAB_STATUSES } from "@/contracts/donor-donation-list";
+import { Prisma } from "@/generated/prisma/client";
+import {
+  DONOR_DONATION_TAB_STATUSES,
+  type DonorDonationSortDirection,
+  type DonorDonationSortKey,
+} from "@/contracts/donor-donation-list";
 import { DonationStatus } from "@/contracts/enums";
 import type { DonorDonationListStore } from "@/server/donor/donation-list";
 import { prisma } from "@/server/db";
@@ -27,6 +32,48 @@ type CountsRow = {
 
 const donationStatusSchema = z.enum(DonationStatus);
 
+// Record over the enum: adding a status fails typecheck until it gets a row here.
+const STATUS_SORT_RANK: Record<DonationStatus, number> = {
+  [DonationStatus.DRAFT]: 1,
+  [DonationStatus.SCREENED]: 2,
+  [DonationStatus.POSTED]: 3,
+  [DonationStatus.ACCEPTED]: 4,
+  [DonationStatus.ASSIGNED]: 5,
+  [DonationStatus.PICKED_UP]: 6,
+  [DonationStatus.DELIVERED]: 7,
+  [DonationStatus.CLOSED]: 8,
+  [DonationStatus.REJECTED]: 9,
+  [DonationStatus.DECLINED]: 10,
+  [DonationStatus.REJECTED_AT_PICKUP]: 11,
+  [DonationStatus.CANCELLED]: 12,
+  [DonationStatus.EXPIRED]: 13,
+};
+
+const STATUS_SORT_ORDER = Object.entries(STATUS_SORT_RANK)
+  .sort(([, a], [, b]) => a - b)
+  .map(([status]) => status);
+
+/**
+ * Fixed fragments: the validated sort key picks one, so no request text ever
+ * reaches the ORDER BY clause. NULLS LAST keeps a row without a pickup time at
+ * the bottom in both directions.
+ */
+const SORT_KEY: Record<DonorDonationSortKey, Prisma.Sql> = {
+  code: Prisma.sql`d.id::text`,
+  name: Prisma.sql`lower(d.food_name)`,
+  portions: Prisma.sql`d.portions`,
+  pickupStart: Prisma.sql`d.pickup_start`,
+  pickupEnd: Prisma.sql`d.pickup_end`,
+  status: Prisma.sql`array_position(${STATUS_SORT_ORDER}::donation_status[], d.status)`,
+};
+
+const SORT_DIRECTION: Record<DonorDonationSortDirection, Prisma.Sql> = {
+  asc: Prisma.sql`ASC NULLS LAST`,
+  desc: Prisma.sql`DESC NULLS LAST`,
+};
+
+const DEFAULT_ORDER_BY = Prisma.sql`d.updated_at DESC, d.id`;
+
 /**
  * Thin adapter over the donations tables. Every value is a bound parameter, so a
  * search string can never become SQL. The donor id narrows the result to the
@@ -37,8 +84,12 @@ const donationStatusSchema = z.enum(DonationStatus);
  * change between them, so the total can differ from what the page would suggest.
  */
 export const prismaDonationListStore: DonorDonationListStore = {
-  async findPage({ donorId, statuses, q, limit, offset }) {
+  async findPage({ donorId, statuses, q, limit, offset, sort }) {
     const search = q ?? null;
+    const orderBy =
+      sort === undefined
+        ? DEFAULT_ORDER_BY
+        : Prisma.sql`${SORT_KEY[sort.key]} ${SORT_DIRECTION[sort.direction]}, d.updated_at DESC, d.id`;
 
     // Bound: donor id, the status list, the search (possibly null), limit, offset.
     const rows = await prisma.$queryRaw<PageRow[]>`
@@ -62,7 +113,7 @@ export const prismaDonationListStore: DonorDonationListStore = {
           OR starts_with(d.id::text, lower(${search}::text))
           OR position(lower(${search}::text) in lower(d.food_name)) > 0
         )
-      ORDER BY d.updated_at DESC, d.id
+      ORDER BY ${orderBy}
       LIMIT ${limit}
       OFFSET ${offset}`;
 

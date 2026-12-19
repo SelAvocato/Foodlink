@@ -4,6 +4,8 @@ import {
   type DonorDonationListQuery,
   type DonorDonationListResponse,
   type DonorDonationListRow,
+  type DonorDonationSortDirection,
+  type DonorDonationSortKey,
   type DonorDonationTabCounts,
 } from "@/contracts/donor-donation-list";
 import type { DonationStatus } from "@/contracts/enums";
@@ -16,6 +18,7 @@ export interface DonorDonationListPage {
   q: string | undefined;
   limit: number;
   offset: number;
+  sort?: { key: DonorDonationSortKey; direction: DonorDonationSortDirection };
 }
 
 export interface DonorDonationListStore {
@@ -43,6 +46,10 @@ export async function getDonorDonationList(
   const statuses =
     query.status === undefined ? DONOR_DONATION_TAB_STATUSES[query.tab] : [query.status];
   const offset = (query.page - 1) * query.pageSize;
+  const sort =
+    query.sort !== undefined && query.dir !== undefined
+      ? { key: query.sort, direction: query.dir }
+      : undefined;
 
   const [{ rows, total }, counts] = await Promise.all([
     deps.store.findPage({
@@ -51,6 +58,7 @@ export async function getDonorDonationList(
       q: query.q,
       limit: query.pageSize,
       offset,
+      sort,
     }),
     deps.store.countByTab(donorId),
   ]);

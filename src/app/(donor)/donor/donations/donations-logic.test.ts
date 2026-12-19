@@ -118,6 +118,13 @@ describe("buildListQuery", () => {
 
   it("sends only tab, page and page size by default", () => {
     expect(buildListQuery(base)).toBe("tab=active&page=1&pageSize=20");
+    expect(buildListQuery({ ...base, sort: null })).toBe("tab=active&page=1&pageSize=20");
+  });
+
+  it("adds sort and dir when a sort is given", () => {
+    expect(
+      buildListQuery({ ...base, sort: { key: "pickupEnd", direction: "desc" } }),
+    ).toBe("tab=active&sort=pickupEnd&dir=desc&page=1&pageSize=20");
   });
 
   it("trims the search and leaves a blank one out", () => {
@@ -150,6 +157,7 @@ describe("buildListQuery", () => {
       buildListQuery(base),
       buildListQuery({ ...base, tab: "drafts", search: "#9FC0", status: DonationStatus.SCREENED }),
       buildListQuery({ ...base, tab: "not_completed", page: 3, pageSize: 50 }),
+      buildListQuery({ ...base, sort: { key: "pickupStart", direction: "asc" } }),
     ];
     for (const query of queries) {
       const parsed = donorDonationListQuerySchema.safeParse(

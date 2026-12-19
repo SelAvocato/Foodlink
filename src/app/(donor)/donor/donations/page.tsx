@@ -2,7 +2,12 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { FeedbackBanner } from "@/components/shared/feedback-banner";
-import type { DonorDonationTab, DonorDonationTabCounts } from "@/contracts/donor-donation-list";
+import type { SortState } from "@/components/shared/sortable-table-logic";
+import type {
+  DonorDonationSortKey,
+  DonorDonationTab,
+  DonorDonationTabCounts,
+} from "@/contracts/donor-donation-list";
 import { DonationsSkeleton, DonationsView } from "./donations-view";
 import {
   DEFAULT_PAGE_SIZE,
@@ -48,6 +53,7 @@ export default function DonationsPage() {
   const [search, setSearch] = useState("");
   const [appliedSearch, setAppliedSearch] = useState("");
   const [status, setStatus] = useState("");
+  const [sort, setSort] = useState<SortState<DonorDonationSortKey> | null>(null);
   const [page, setPage] = useState(1);
   const [retry, setRetry] = useState(0);
   const [result, setResult] = useState<Result | null>(null);
@@ -62,6 +68,7 @@ export default function DonationsPage() {
     tab,
     search: appliedSearch,
     status,
+    sort,
     page,
     pageSize: DEFAULT_PAGE_SIZE,
   });
@@ -112,6 +119,7 @@ export default function DonationsPage() {
     if (next === null) return;
     setTab(next);
     setStatus("");
+    setSort(null);
     setPage(1);
   }
 
@@ -126,6 +134,11 @@ export default function DonationsPage() {
 
   function handleStatusChange(value: string) {
     setStatus(value);
+    setPage(1);
+  }
+
+  function handleSortChange(next: SortState<DonorDonationSortKey> | null) {
+    setSort(next);
     setPage(1);
   }
 
@@ -175,6 +188,8 @@ export default function DonationsPage() {
       page={page}
       pageCount={data === null ? 1 : pageCount(data.total, data.pageSize)}
       onPageChange={setPage}
+      sort={sort}
+      onSortChange={handleSortChange}
       body={body}
       highlights={cards === null ? undefined : buildHighlights(cards.draft, cards.notCompleted)}
     />

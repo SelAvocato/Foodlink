@@ -144,6 +144,42 @@ describe("GET /api/donor/donations", () => {
     expect(countByTab()).toHaveBeenCalledWith(donorActor.id);
   });
 
+  it("passes sort and dir through to the store", async () => {
+    const res = await get("?tab=active&sort=name&dir=desc");
+
+    expect(res.status).toBe(200);
+    expect(findPage()).toHaveBeenCalledWith(
+      expect.objectContaining({ sort: { key: "name", direction: "desc" } }),
+    );
+  });
+
+  it("rejects a sort without a dir and never reaches the store", async () => {
+    const res = await get("?tab=active&sort=name");
+
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({ error: "INVALID_REQUEST" });
+    expect(findPage()).not.toHaveBeenCalled();
+    expect(countByTab()).not.toHaveBeenCalled();
+  });
+
+  it("rejects a dir without a sort and never reaches the store", async () => {
+    const res = await get("?tab=active&dir=asc");
+
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({ error: "INVALID_REQUEST" });
+    expect(findPage()).not.toHaveBeenCalled();
+  });
+
+  it("rejects a bad sort or direction and never reaches the store", async () => {
+    for (const query of ["?sort=updatedAt&dir=asc", "?sort=name&dir=up"]) {
+      const res = await get(query);
+
+      expect(res.status).toBe(400);
+      expect(await res.json()).toMatchObject({ error: "INVALID_REQUEST" });
+    }
+    expect(findPage()).not.toHaveBeenCalled();
+  });
+
   it("rejects a donorId in the query string and never reaches the store", async () => {
     const res = await get("?donorId=99999999-9999-4999-8999-999999999999");
 
