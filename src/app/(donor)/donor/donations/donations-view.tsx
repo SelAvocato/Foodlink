@@ -1,21 +1,12 @@
-import type { ReactNode } from "react";
+import { useId, type KeyboardEvent, type ReactNode } from "react";
 import Link from "next/link";
-import { ArrowRight, Plus } from "lucide-react";
+import { ArrowRight, Clock, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableCellStrong,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/shared/data-table";
+import { Input } from "@/components/ui/input";
+import { Select } from "@/components/ui/select";
+import { cn } from "@/lib/utils";
 import { EmptyState } from "@/components/shared/empty-state";
-import { FilterBar, FilterSelect, SearchInput } from "@/components/shared/filter-bar";
-import { PageHeader } from "@/components/shared/page-header";
-import { Pagination } from "@/components/shared/pagination";
-import { TabBar, type TabItem } from "@/components/shared/tab-bar";
+import type { TabItem } from "@/components/shared/tab-bar";
 
 /** One table row, already formatted for display. */
 export type DonationRowView = {
@@ -63,87 +54,387 @@ export type DonationsViewProps = {
   highlights?: HighlightCardView[];
 };
 
+/** A pickup of a dash or an empty string means the row has no pickup window to show. */
+const NO_PICKUP = /^[-\u2012-\u2015]?$/;
+
+const SKELETON_BAR = "animate-pulse rounded-sm bg-border motion-reduce:animate-none";
+
+/** A summary card is not shown on the tab it describes (matched by the card label). */
+const HIDDEN_ON_TAB: Record<string, string> = {
+  drafts: "Drafts",
+  not_completed: "Not completed",
+};
+
+function portionsText(count: number): string {
+  return `${count} ${count === 1 ? "portion" : "portions"}`;
+}
+
+export type DonationsSkeletonProps = { rows?: number; label?: string };
+
+/** Loading placeholder shaped like the donation cards. Announces itself to assistive tech once. */
+export function DonationsSkeleton({
+  rows = 4,
+  label = "Loading donations",
+}: DonationsSkeletonProps) {
+  const keys = Array.from({ length: rows }, (_value, index) => index);
+  return (
+    <div role="status" aria-busy="true" className="flex flex-col gap-4">
+      <span className="sr-only">{label}...</span>
+      {keys.map((key) => (
+        <div
+          key={key}
+          aria-hidden
+          className="overflow-hidden rounded-2xl bg-card shadow-sm ring-1 ring-border"
+        >
+          <div className="h-10 bg-primary/20" />
+          <div className="flex flex-col gap-3 p-4 md:p-5">
+            <div className={cn("h-6 w-1/2", SKELETON_BAR)} />
+            <div className={cn("h-4 w-1/3", SKELETON_BAR)} />
+            <div className={cn("h-4 w-2/5", SKELETON_BAR)} />
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function DonationCard({ row }: { row: DonationRowView }) {
+  const hasPickup = !NO_PICKUP.test(row.pickup.trim());
+  return (
+    <li className="overflow-hidden rounded-2xl bg-card shadow-sm ring-1 ring-border">
+      <div className="flex items-center justify-between gap-3 bg-primary px-4 py-2.5 md:px-5">
+        <span className="text-sm font-medium tabular-nums text-primary-foreground/85">
+          {row.code}
+        </span>
+        <span className="rounded-full bg-card px-3 py-1 text-sm font-medium text-primary">
+          {row.status}
+        </span>
+      </div>
+      <div className="flex flex-col gap-3 p-4 md:flex-row md:items-center md:justify-between md:p-5">
+        <div className="flex min-w-0 flex-col gap-1.5">
+          <h2 className="text-balance text-xl font-semibold text-foreground">{row.name}</h2>
+          <p className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
+            <span>{row.category}</span>
+            <span className="tabular-nums">{portionsText(row.portions)}</span>
+          </p>
+          {hasPickup ? (
+            <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
+              <Clock aria-hidden className="size-4 text-primary" />
+              <span className="text-muted-foreground">Pickup window</span>
+              <span className="font-medium tabular-nums text-foreground">{row.pickup}</span>
+            </p>
+          ) : null}
+        </div>
+        {row.action ? (
+          <Button asChild variant="outline" className="w-full md:w-auto md:min-w-40">
+            <Link href={row.action.href}>
+              {row.action.label}
+              <ArrowRight aria-hidden className="size-4" />
+            </Link>
+          </Button>
+        ) : null}
+      </div>
+    </li>
+  );
+}
+
+/** Underline tabs: same roles and arrow keys as the shared TabBar. */
+function DonationTabs({
+  tabs,
+  value,
+  onChange,
+  label,
+}: {
+  tabs: TabItem[];
+  value: string;
+  onChange: (id: string) => void;
+  label: string;
+}) {
+  const base = useId();
+  function onKeyDown(e: KeyboardEvent, index: number) {
+    if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+    e.preventDefault();
+    const next = (index + (e.key === "ArrowRight" ? 1 : -1) + tabs.length) % tabs.length;
+    onChange(tabs[next].id);
+    document.getElementById(`${base}-${tabs[next].id}`)?.focus();
+  }
+  return (
+    <div
+      role="tablist"
+      aria-label={label}
+      className="flex gap-6 overflow-x-auto overflow-y-hidden border-b border-border"
+    >
+      {tabs.map((t, i) => {
+        const active = t.id === value;
+        return (
+          <button
+            key={t.id}
+            id={`${base}-${t.id}`}
+            role="tab"
+            type="button"
+            aria-selected={active}
+            tabIndex={active ? 0 : -1}
+            onClick={() => onChange(t.id)}
+            onKeyDown={(e) => onKeyDown(e, i)}
+            className={cn(
+              "flex min-h-11 shrink-0 items-center gap-2 border-b-[3px] text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+              active
+                ? "border-primary text-foreground"
+                : "border-transparent text-muted-foreground hover:text-foreground",
+            )}
+          >
+            {t.label}
+            {typeof t.count === "number" ? (
+              <span
+                className={cn(
+                  "text-xs tabular-nums",
+                  active
+                    ? "rounded-full bg-primary px-2 py-0.5 font-semibold text-primary-foreground"
+                    : "font-medium text-muted-foreground",
+                )}
+              >
+                {t.count}
+              </span>
+            ) : null}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+function SearchField({
+  label,
+  placeholder,
+  value,
+  onChange,
+}: {
+  label: string;
+  placeholder: string;
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  const id = useId();
+  return (
+    <div className="relative md:flex-1">
+      <label className="sr-only" htmlFor={id}>
+        {label}
+      </label>
+      <Search
+        aria-hidden
+        className="pointer-events-none absolute left-3.5 top-1/2 size-5 -translate-y-1/2 text-muted-foreground"
+      />
+      <Input
+        id={id}
+        type="search"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder={placeholder}
+        className="pl-11"
+      />
+    </div>
+  );
+}
+
+function StatusField({
+  label,
+  value,
+  onChange,
+  options,
+}: {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  options: { value: string; label: string }[];
+}) {
+  const id = useId();
+  return (
+    <div className="flex items-center gap-3 md:shrink-0">
+      <label htmlFor={id} className="text-sm font-medium text-muted-foreground">
+        {label}
+      </label>
+      <div className="min-w-0 flex-1 md:w-56 md:flex-none">
+        <Select id={id} value={value} onChange={(e) => onChange(e.target.value)}>
+          {options.map((o) => (
+            <option key={o.value} value={o.value}>
+              {o.label}
+            </option>
+          ))}
+        </Select>
+      </div>
+    </div>
+  );
+}
+
+type PageSlot = number | "ellipsis-start" | "ellipsis-end";
+
+/** Page numbers to show: all of them up to 7 pages, else first, last and a window around the current one. */
+function pageWindow(page: number, count: number): PageSlot[] {
+  if (count <= 7) return Array.from({ length: count }, (_value, index) => index + 1);
+  if (page <= 4) return [1, 2, 3, 4, 5, "ellipsis-end", count];
+  if (page >= count - 3) return [1, "ellipsis-start", count - 4, count - 3, count - 2, count - 1, count];
+  return [1, "ellipsis-start", page - 1, page, page + 1, "ellipsis-end", count];
+}
+
+const PAGER_BUTTON =
+  "inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg px-3 text-sm font-medium text-primary transition-colors hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40 disabled:hover:bg-transparent";
+
+const PAGER_OUTLINE =
+  "inline-flex min-h-11 items-center justify-center rounded-lg border border-primary px-4 text-sm font-medium text-primary transition-colors hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40 disabled:hover:bg-transparent";
+
+function DonationsPager({
+  summary,
+  page,
+  pageCount,
+  onPageChange,
+}: {
+  summary: string;
+  page: number;
+  pageCount: number;
+  onPageChange: (page: number) => void;
+}) {
+  if (pageCount <= 1) {
+    return (
+      <p className="border-t border-border pt-4 text-sm tabular-nums text-muted-foreground">
+        {summary}
+      </p>
+    );
+  }
+  return (
+    <nav
+      aria-label="Pagination"
+      className="flex flex-col gap-3 border-t border-border pt-4 sm:flex-row sm:items-center sm:justify-between"
+    >
+      <p className="text-sm tabular-nums text-muted-foreground">{summary}</p>
+      <div className="hidden items-center gap-1 sm:flex">
+        <button
+          type="button"
+          className={PAGER_BUTTON}
+          disabled={page <= 1}
+          onClick={() => onPageChange(page - 1)}
+        >
+          Previous
+        </button>
+        {pageWindow(page, pageCount).map((slot) =>
+          typeof slot === "number" ? (
+            <button
+              key={slot}
+              type="button"
+              className={cn(
+                PAGER_BUTTON,
+                slot === page &&
+                  "bg-primary font-semibold text-primary-foreground hover:bg-primary",
+              )}
+              aria-current={slot === page ? "page" : undefined}
+              aria-label={`Page ${slot}`}
+              onClick={() => onPageChange(slot)}
+            >
+              {slot}
+            </button>
+          ) : (
+            <span
+              key={slot}
+              aria-hidden
+              className="min-w-8 text-center text-sm text-muted-foreground"
+            >
+              &hellip;
+            </span>
+          ),
+        )}
+        <button
+          type="button"
+          className={PAGER_BUTTON}
+          disabled={page >= pageCount}
+          onClick={() => onPageChange(page + 1)}
+        >
+          Next
+        </button>
+      </div>
+      <div className="flex items-center justify-between gap-3 sm:hidden">
+        <button
+          type="button"
+          className={PAGER_OUTLINE}
+          disabled={page <= 1}
+          onClick={() => onPageChange(page - 1)}
+        >
+          Previous
+        </button>
+        <span className="text-sm font-medium tabular-nums text-foreground">
+          Page {page} of {pageCount}
+        </span>
+        <button
+          type="button"
+          className={PAGER_OUTLINE}
+          disabled={page >= pageCount}
+          onClick={() => onPageChange(page + 1)}
+        >
+          Next
+        </button>
+      </div>
+    </nav>
+  );
+}
+
 export function DonationsView(props: DonationsViewProps) {
   const { rows } = props;
+  const highlights = (props.highlights ?? []).filter(
+    (card) => card.label !== HIDDEN_ON_TAB[props.tab],
+  );
   return (
-    <main className="min-h-screen bg-(--fl-canvas) text-(--fl-ink)">
-      <div className="mx-auto flex max-w-6xl flex-col gap-6 px-4 py-8 md:px-6">
-        <PageHeader
-          title="My donations"
-          description="Follow every donation, from draft to documented distribution."
-          actions={
-            <Button asChild className="min-w-[210px] rounded-sm">
-              <Link href="/donor/donate">
-                <Plus aria-hidden className="size-4" />
-                Donate food
-              </Link>
-            </Button>
-          }
-        />
-        <TabBar
+    <main className="text-foreground">
+      <section className="-mx-[22px] -mt-[22px] bg-primary text-primary-foreground md:-mx-6 md:-mt-6">
+        <div className="mx-auto flex w-full max-w-[75rem] flex-col gap-4 px-[22px] py-8 md:flex-row md:items-center md:justify-between md:px-6">
+          <div className="min-w-0">
+            <h1 className="text-balance text-display font-semibold">My donations</h1>
+            <p className="mt-1 text-pretty text-body text-primary-foreground/90">
+              Follow every donation, from draft to documented distribution.
+            </p>
+          </div>
+          <Button
+            asChild
+            className="w-full shrink-0 bg-card text-primary hover:bg-card/90 focus-visible:ring-primary-foreground sm:w-auto sm:min-w-[210px]"
+          >
+            <Link href="/donor/donate">Donate food</Link>
+          </Button>
+        </div>
+      </section>
+      <div className="mx-auto flex max-w-6xl flex-col gap-5 pt-5">
+        <DonationTabs
           tabs={props.tabs}
           value={props.tab}
           onChange={props.onTabChange}
           label="Donation tabs"
         />
-        <FilterBar>
-          <SearchInput
+        <div className="flex flex-col gap-3 md:flex-row md:items-center md:gap-10">
+          <SearchField
             label="Search donations"
             placeholder="Search food name or donation ID"
             value={props.search}
             onChange={props.onSearchChange}
           />
-          <FilterSelect
+          <StatusField
             label="Status"
             value={props.status}
             onChange={props.onStatusChange}
             options={props.statusOptions}
           />
-        </FilterBar>
+        </div>
         {props.body !== undefined ? (
           props.body
         ) : rows.length === 0 ? (
-          <EmptyState title={props.empty.title} description={props.empty.description} />
+          <EmptyState
+            title={props.empty.title}
+            description={props.empty.description}
+            className="border border-border"
+          />
         ) : (
           <>
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Donation</TableHead>
-                  <TableHead>Food category</TableHead>
-                  <TableHead>Portions</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead>Pickup / action</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {rows.map((row) => (
-                  <TableRow key={row.id}>
-                    <TableCellStrong>
-                      {row.code} · {row.name}
-                    </TableCellStrong>
-                    <TableCell>{row.category}</TableCell>
-                    <TableCell>{row.portions}</TableCell>
-                    <TableCell>{row.status}</TableCell>
-                    <TableCell>
-                      <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-                        <span>{row.pickup}</span>
-                        {row.action ? (
-                          <Link
-                            href={row.action.href}
-                            className="inline-flex min-h-11 items-center gap-1 rounded-sm font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                          >
-                            {row.action.label}
-                            <ArrowRight aria-hidden className="size-4" />
-                          </Link>
-                        ) : null}
-                      </div>
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-            <Pagination
+            <ul className="flex flex-col gap-4">
+              {rows.map((row) => (
+                <DonationCard key={row.id} row={row} />
+              ))}
+            </ul>
+            <DonationsPager
               summary={props.summary}
               page={props.page}
               pageCount={props.pageCount}
@@ -151,29 +442,27 @@ export function DonationsView(props: DonationsViewProps) {
             />
           </>
         )}
-        {props.highlights && props.highlights.length > 0 ? (
-          <div className="grid gap-6 md:grid-cols-2">
-            {props.highlights.map((card) => (
+        {highlights.length > 0 ? (
+          <div className="grid gap-4 md:grid-cols-2">
+            {highlights.map((card) => (
               <section
                 key={card.label}
                 aria-label={card.label}
-                className="flex flex-col gap-3 rounded-xl bg-card p-6"
+                className="flex flex-col gap-2 rounded-xl border border-border bg-card p-5"
               >
-                <p
-                  className={
-                    card.tone === "error"
-                      ? "text-xs font-semibold uppercase tracking-wide text-[#B23D37]"
-                      : "text-xs font-semibold uppercase tracking-wide text-primary"
-                  }
+                <h2
+                  className={cn(
+                    "text-balance text-lg font-semibold",
+                    card.tone === "error" ? "text-danger" : "text-foreground",
+                  )}
                 >
-                  {card.label}
-                </p>
-                <h2 className="text-xl font-semibold text-foreground">{card.title}</h2>
-                <p className="text-sm text-muted-foreground">{card.text}</p>
-                <div className="mt-2 flex flex-wrap gap-x-10">
+                  {card.title}
+                </h2>
+                <p className="text-pretty text-sm text-muted-foreground">{card.text}</p>
+                <div className="mt-1 flex flex-wrap gap-x-10">
                   {card.actions.map((action) => {
                     const cls =
-                      "inline-flex min-h-11 items-center gap-1 rounded-sm text-sm font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
+                      "inline-flex min-h-11 items-center gap-1 text-sm font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
                     const content = (
                       <>
                         {action.label}

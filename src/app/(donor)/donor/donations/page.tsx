@@ -2,9 +2,8 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { FeedbackBanner } from "@/components/shared/feedback-banner";
-import { DataTableSkeleton } from "@/components/shared/table-skeleton";
 import type { DonorDonationTab, DonorDonationTabCounts } from "@/contracts/donor-donation-list";
-import { DonationsView } from "./donations-view";
+import { DonationsSkeleton, DonationsView } from "./donations-view";
 import {
   DEFAULT_PAGE_SIZE,
   REQUEST_TIMEOUT_MS,
@@ -137,7 +136,7 @@ export default function DonationsPage() {
 
   let body: ReactNode;
   if (current === null) {
-    body = <DataTableSkeleton columns={5} rows={5} label="Loading donations" />;
+    body = <DonationsSkeleton rows={4} label="Loading donations" />;
   } else if (data === null) {
     body = (
       <FeedbackBanner
