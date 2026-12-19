@@ -2,7 +2,19 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Clock } from "lucide-react";
+import {
+  CircleCheck,
+  CircleX,
+  Clock,
+  FilePen,
+  Handshake,
+  Package,
+  PackageCheck,
+  Send,
+  Truck,
+  UserCheck,
+  type LucideIcon,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   REQUEST_TIMEOUT_MS,
@@ -108,6 +120,122 @@ function ImpactNumber({ value, loading }: { value: number | null; loading: boole
   );
 }
 
+type Look = {
+  Icon: LucideIcon;
+  /** Filled circle: finished and current steps. */
+  solid: string;
+  /** Soft halo around the current step. */
+  halo: string;
+  /** Line that leads into this step once it is reached. */
+  line: string;
+  /** Soft pill and icon bubble. */
+  soft: string;
+  /** Text colour for the countdown. */
+  text: string;
+  /** Tint behind the pickup window. */
+  panel: string;
+};
+
+const NEUTRAL_LOOK: Look = {
+  Icon: Package,
+  solid: "bg-muted text-foreground",
+  halo: "ring-border",
+  line: "before:bg-border",
+  soft: "bg-muted text-foreground",
+  text: "text-foreground",
+  panel: "bg-muted/60",
+};
+
+/** One look per journey step, in the order of JOURNEY_LABELS. Every stage shares one green; the icon and the stepper position tell them apart. */
+const STAGE_COLOURS = {
+  solid: "bg-primary text-primary-foreground",
+  halo: "ring-primary/25",
+  line: "before:bg-primary",
+  soft: "bg-card text-primary",
+  text: "text-primary",
+  panel: "bg-primary/10",
+};
+
+const STEP_LOOK: readonly Look[] = [
+  { Icon: Send, ...STAGE_COLOURS },
+  { Icon: Handshake, ...STAGE_COLOURS },
+  { Icon: UserCheck, ...STAGE_COLOURS },
+  { Icon: Truck, ...STAGE_COLOURS },
+  { Icon: PackageCheck, ...STAGE_COLOURS },
+];
+
+function lookFor(step: number | null): Look {
+  return step === null ? NEUTRAL_LOOK : (STEP_LOOK[step] ?? NEUTRAL_LOOK);
+}
+
+/** Icon and circle colour for each count card. */
+const COUNT_LOOK: Partial<Record<string, { Icon: LucideIcon; tone: string }>> = {
+  "Active donations": { Icon: Truck, tone: "bg-success text-primary" },
+  "Saved draft": { Icon: FilePen, tone: "bg-muted text-muted-foreground" },
+  Completed: { Icon: CircleCheck, tone: "bg-primary text-primary-foreground" },
+  "Not completed": { Icon: CircleX, tone: "bg-warning text-warning-foreground" },
+};
+
+/** A white pill with green text for the status word, shown on the header band. */
+function StatusPill({ label, look }: { label: string; look: Look }) {
+  return (
+    <span
+      className={`inline-flex w-fit shrink-0 items-center rounded-full px-3 py-1 text-body font-semibold ${look.soft}`}
+    >
+      {label}
+    </span>
+  );
+}
+
+/** Five steps joined by a line: each has its own icon and colour; finished steps are filled, the current one has a halo. */
+function JourneyStepper({ step }: { step: number }) {
+  return (
+    <>
+      <p className="sr-only">
+        Step {step + 1} of {JOURNEY_LABELS.length}: {JOURNEY_LABELS[step]}
+      </p>
+      <ol aria-hidden className="isolate mt-6 grid grid-cols-5">
+        {JOURNEY_LABELS.map((label, index) => {
+          const look = lookFor(index);
+          const reached = index <= step;
+          const current = index === step;
+          const line =
+            index === 0
+              ? ""
+              : `before:absolute before:top-4.5 before:right-1/2 before:-mt-px before:h-0.5 before:w-full ${
+                  reached ? look.line : "before:bg-border"
+                }`;
+          return (
+            <li key={label} className={`relative flex flex-col items-center gap-2 text-center ${line}`}>
+              <span
+                className={`relative z-10 flex size-9 items-center justify-center rounded-full ${
+                  current
+                    ? `${look.solid} ring-4 ${look.halo}`
+                    : reached
+                      ? look.solid
+                      : "bg-card text-muted-foreground ring-2 ring-border"
+                }`}
+              >
+                <look.Icon aria-hidden className="size-5" />
+              </span>
+              <span
+                className={`hidden text-body md:block ${
+                  current ? "font-semibold text-foreground" : "text-muted-foreground"
+                }`}
+              >
+                {label}
+              </span>
+            </li>
+          );
+        })}
+      </ol>
+      <p aria-hidden className="mt-3 text-body font-semibold text-foreground md:hidden">
+        Step {step + 1} of {JOURNEY_LABELS.length}: {JOURNEY_LABELS[step]}
+      </p>
+    </>
+  );
+}
+
 export function OverviewView() {
   const [state, setState] = useState<Loaded | null>(null);
   const [retry, setRetry] = useState(0);
@@ -177,11 +305,21 @@ export function OverviewView() {
           ["Not completed", list.counts.notCompleted],
         ];
 
+  const activeCount = list === null ? 0 : list.counts.active;
+  const subtitle = !ready
+    ? null
+    : activeCount === 0
+      ? "Nothing is in progress right now."
+      : `${activeCount} ${activeCount === 1 ? "donation is" : "donations are"} in progress.`;
+
   return (
     <div className="max-w-5xl space-y-8">
-      <header className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-        <h1 className="font-display text-title text-foreground md:text-display">{title}</h1>
-        <Button asChild size="lg" className="px-6 font-semibold">
+      <header className="flex flex-col gap-5 md:flex-row md:items-end md:justify-between">
+        <div className="space-y-1.5">
+          <h1 className="font-display text-title text-balance text-foreground md:text-display">{title}</h1>
+          {subtitle !== null ? <p className="text-body-lg text-pretty text-muted-foreground">{subtitle}</p> : null}
+        </div>
+        <Button asChild size="lg" className="w-full px-8 font-semibold sm:w-auto">
           <Link href="/donor/donate">Donate food</Link>
         </Button>
       </header>
@@ -189,23 +327,36 @@ export function OverviewView() {
       {strip !== null ? (
         <p
           role="status"
-          className="flex items-start gap-3 rounded-xl bg-warning px-4 py-3 text-body-lg font-medium text-warning-foreground"
+          className="flex items-start gap-3 rounded-2xl bg-warning px-5 py-4 text-body-lg font-medium text-warning-foreground shadow-sm ring-1 ring-warning-foreground/10"
         >
-          <Clock aria-hidden className="mt-0.5 size-5 shrink-0" />
-          {strip}
+          <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-background/70">
+            <Clock aria-hidden className="size-5" />
+          </span>
+          <span className="pt-1 text-pretty">{strip}</span>
         </p>
       ) : null}
 
-      {loading ? <Bar className="h-24 rounded-xl" /> : null}
+      {loading ? <Bar className="h-28 rounded-2xl" /> : null}
       {ready ? (
         <section aria-label="Donation counts">
-          <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-xl bg-primary/20 md:grid-cols-4">
-            {countItems.map(([label, value]) => (
-              <div key={label} className="flex flex-col-reverse gap-0.5 bg-success px-5 py-4">
-                <dt className="text-body font-medium text-foreground">{label}</dt>
-                <dd className="font-display text-display font-semibold text-primary lining-nums">{value}</dd>
-              </div>
-            ))}
+          <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-2xl bg-border shadow-sm ring-1 ring-border md:grid-cols-4">
+            {countItems.map(([label, value]) => {
+              const look = COUNT_LOOK[label] ?? { Icon: Package, tone: "bg-muted text-muted-foreground" };
+              return (
+                <div key={label} className="flex flex-col-reverse gap-2 bg-card px-5 py-5 md:px-6">
+                  <dt className="text-body font-medium text-muted-foreground">{label}</dt>
+                  <dd className="flex items-center gap-3 font-display text-display font-semibold tabular-nums lining-nums text-foreground">
+                    <span
+                      aria-hidden
+                      className={`flex size-10 shrink-0 items-center justify-center rounded-full ${look.tone}`}
+                    >
+                      <look.Icon className="size-5" />
+                    </span>
+                    {value}
+                  </dd>
+                </div>
+              );
+            })}
           </dl>
         </section>
       ) : null}
@@ -213,7 +364,7 @@ export function OverviewView() {
       {failed ? (
         <div
           role="alert"
-          className="flex flex-col gap-3 rounded-xl border border-danger bg-card px-5 py-4 text-danger sm:flex-row sm:items-center sm:justify-between"
+          className="flex flex-col gap-3 rounded-2xl border border-danger bg-card px-5 py-4 text-danger shadow-sm sm:flex-row sm:items-center sm:justify-between"
         >
           <div>
             <p className="text-body-lg font-semibold">Could not load your donations</p>
@@ -231,7 +382,7 @@ export function OverviewView() {
           </button>
         </div>
       ) : (
-        <section aria-labelledby="active-heading" className="space-y-3">
+        <section aria-labelledby="active-heading" className="space-y-4">
           <div className="flex items-baseline justify-between gap-4">
             <h2 id="active-heading" className="text-heading font-semibold text-foreground">
               Active donations
@@ -242,19 +393,21 @@ export function OverviewView() {
           </div>
 
           {loading ? (
-            <div className="space-y-3 rounded-xl border bg-card p-5">
+            <div className="space-y-4">
               <p role="status" className="sr-only">
                 Loading your donations
               </p>
-              <Bar className="h-5" />
-              <Bar className="h-5" />
-              <Bar className="h-5" />
+              <Bar className="h-52 rounded-2xl" />
+              <Bar className="h-52 rounded-2xl" />
             </div>
           ) : rows.length === 0 ? (
-            <div className="space-y-4 rounded-xl border bg-card px-5 py-8">
-              <div>
-                <p className="font-semibold text-foreground">{EMPTY_ACTIVE.title}</p>
-                <p className="mt-1 text-body text-muted-foreground">{EMPTY_ACTIVE.description}</p>
+            <div className="flex flex-col items-center gap-5 rounded-2xl bg-card px-6 py-12 text-center shadow-sm ring-1 ring-border">
+              <span className="flex size-14 items-center justify-center rounded-full bg-success text-primary">
+                <Package aria-hidden className="size-7" />
+              </span>
+              <div className="max-w-sm">
+                <p className="text-heading font-semibold text-foreground">{EMPTY_ACTIVE.title}</p>
+                <p className="mt-1 text-body text-pretty text-muted-foreground">{EMPTY_ACTIVE.description}</p>
               </div>
               <Button
                 asChild
@@ -266,66 +419,59 @@ export function OverviewView() {
               </Button>
             </div>
           ) : (
-            <ul className="divide-y overflow-hidden rounded-xl border bg-card">
+            <ul className="space-y-4">
               {rows.map(({ item, row }) => {
                 const step = journeyStep(item.status);
                 const countdown = now === null ? null : rowCountdown(item, now);
                 const next = nextStepLine(item.status);
+                const look = lookFor(step);
                 return (
-                  <li key={row.id} className="px-5 py-5 md:px-6">
-                    <div className="flex flex-col gap-1 md:flex-row md:items-baseline md:justify-between md:gap-6">
-                      <div>
-                        <p className="text-body-lg font-semibold text-foreground">{row.name}</p>
-                        <p className="text-body text-muted-foreground">
-                          {row.code}, {row.portions} {row.portions === 1 ? "portion" : "portions"}
-                        </p>
+                  <li key={row.id} className="overflow-hidden rounded-2xl bg-card shadow-sm ring-1 ring-border">
+                    <div className="bg-primary p-5 text-primary-foreground md:p-6">
+                      <div className="flex flex-col-reverse gap-3 md:flex-row md:items-start md:justify-between md:gap-6">
+                        <div className="flex min-w-0 items-start gap-4">
+                          <span
+                            aria-hidden
+                            className="flex size-12 shrink-0 items-center justify-center rounded-full bg-card text-primary"
+                          >
+                            <look.Icon className="size-6" />
+                          </span>
+                          <div className="min-w-0">
+                            <h3 className="text-heading font-semibold text-balance">{row.name}</h3>
+                            <p className="mt-0.5 text-body text-primary-foreground/80 tabular-nums">
+                              {row.code}, {row.portions} {row.portions === 1 ? "portion" : "portions"}
+                            </p>
+                          </div>
+                        </div>
+                        <StatusPill label={row.status} look={look} />
                       </div>
-                      <div className="text-body md:text-right">
-                        {countdown !== null ? <p className="font-semibold text-foreground">{countdown}</p> : null}
+
+                      <div className="mt-5 flex flex-col gap-3 border-t border-primary-foreground/20 pt-5 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
                         <p>
-                          <span className="text-muted-foreground">Pickup window: </span>
-                          <span className="font-medium text-foreground">{row.pickup}</span>
+                          <span className="block text-body text-primary-foreground/85">Pickup window</span>
+                          <span className="text-body-lg font-semibold">{row.pickup}</span>
                         </p>
+                        {countdown !== null ? (
+                          <p className="inline-flex w-fit items-center gap-2 rounded-full bg-card px-4 py-2 text-body-lg font-semibold text-primary">
+                            <Clock aria-hidden className="size-5 shrink-0" />
+                            {countdown}
+                          </p>
+                        ) : null}
                       </div>
                     </div>
 
-                    {step === null ? (
-                      <p className="mt-2 text-body font-semibold text-foreground">{row.status}</p>
-                    ) : (
-                      <>
-                        <p className="sr-only">
-                          Step {step + 1} of {JOURNEY_LABELS.length}: {JOURNEY_LABELS[step]}
-                        </p>
-                        <div aria-hidden className="mt-4 grid grid-cols-5 gap-1.5">
-                          {JOURNEY_LABELS.map((label, index) => (
-                            <div
-                              key={label}
-                              className={`h-2 rounded-full ${index <= step ? "bg-primary" : "bg-border"}`}
-                            />
-                          ))}
-                        </div>
-                        <div aria-hidden className="mt-2 hidden grid-cols-5 gap-1.5 text-body md:grid">
-                          {JOURNEY_LABELS.map((label, index) => (
-                            <span
-                              key={label}
-                              className={index === step ? "font-semibold text-foreground" : "text-muted-foreground"}
-                            >
-                              {label}
-                            </span>
-                          ))}
-                        </div>
-                        <p aria-hidden className="mt-2 text-body font-semibold text-foreground md:hidden">
-                          Step {step + 1} of {JOURNEY_LABELS.length}: {JOURNEY_LABELS[step]}
-                        </p>
-                      </>
-                    )}
+                    {step !== null ? (
+                      <div className="px-5 md:px-6">
+                        <JourneyStepper step={step} />
+                      </div>
+                    ) : null}
 
-                    <div className="mt-2 flex flex-col gap-1 md:flex-row md:items-center md:justify-between md:gap-6">
+                    <div className="mx-5 mt-5 mb-5 flex flex-col gap-3 border-t pt-4 sm:flex-row sm:items-center sm:justify-between sm:gap-6 md:mx-6 md:mb-6">
                       <p className="text-body text-muted-foreground">{next}</p>
                       {row.action ? (
-                        <Link href={row.action.href} className={TEXT_LINK}>
-                          View tracking
-                        </Link>
+                        <Button asChild variant="outline" className="h-11 w-full px-5 font-semibold sm:w-auto">
+                          <Link href={row.action.href}>View tracking</Link>
+                        </Button>
                       ) : null}
                     </div>
                   </li>
@@ -337,30 +483,35 @@ export function OverviewView() {
       )}
 
       {ready && list !== null ? (
-        <section aria-labelledby="impact-heading" className="rounded-xl bg-primary p-6 text-primary-foreground md:p-8">
-          <h2 id="impact-heading" className="text-body font-medium">
+        <section
+          aria-labelledby="impact-heading"
+          className="rounded-2xl bg-primary p-6 text-primary-foreground shadow-sm md:p-8"
+        >
+          <h2 id="impact-heading" className="text-heading font-semibold">
             Your impact
           </h2>
-          <dl className="mt-4 grid gap-6 sm:grid-cols-3">
-            <div className="flex flex-col-reverse gap-1 border-t border-primary-foreground/30 pt-4">
-              <dt className="text-body">Donations completed</dt>
-              <dd className="font-display text-display font-semibold lining-nums">{list.counts.completed}</dd>
+          <dl className="mt-6 grid gap-6 sm:grid-cols-3 sm:gap-0 sm:divide-x sm:divide-primary-foreground/25">
+            <div className="flex flex-col-reverse gap-1 sm:px-6 sm:first:pl-0 sm:last:pr-0">
+              <dt className="text-body text-primary-foreground/85">Donations completed</dt>
+              <dd className="font-display text-display font-semibold tabular-nums lining-nums">
+                {list.counts.completed}
+              </dd>
             </div>
-            <div className="flex flex-col-reverse gap-1 border-t border-primary-foreground/30 pt-4">
-              <dt className="text-body">Portions donated</dt>
-              <dd className="font-display text-display font-semibold lining-nums">
+            <div className="flex flex-col-reverse gap-1 sm:px-6 sm:first:pl-0 sm:last:pr-0">
+              <dt className="text-body text-primary-foreground/85">Portions donated</dt>
+              <dd className="font-display text-display font-semibold tabular-nums lining-nums">
                 <ImpactNumber value={impact === null ? null : impact.portionsDonated} loading={impactLoading} />
               </dd>
             </div>
-            <div className="flex flex-col-reverse gap-1 border-t border-primary-foreground/30 pt-4">
-              <dt className="text-body">People served</dt>
-              <dd className="font-display text-display font-semibold lining-nums">
+            <div className="flex flex-col-reverse gap-1 sm:px-6 sm:first:pl-0 sm:last:pr-0">
+              <dt className="text-body text-primary-foreground/85">People served</dt>
+              <dd className="font-display text-display font-semibold tabular-nums lining-nums">
                 <ImpactNumber value={impact === null ? null : impact.peopleServed} loading={impactLoading} />
               </dd>
             </div>
           </dl>
           {impactFailed ? (
-            <p className="mt-5 max-w-xl text-body">
+            <p className="mt-6 max-w-xl text-body">
               Portions donated and people served could not be loaded. Reload the page to try again.
             </p>
           ) : null}
