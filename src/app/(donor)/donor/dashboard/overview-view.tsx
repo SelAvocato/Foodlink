@@ -146,53 +146,22 @@ const NEUTRAL_LOOK: Look = {
   panel: "bg-muted/60",
 };
 
-/** One look per journey step, in the order of JOURNEY_LABELS, so a colour always means a stage. */
+/** One look per journey step, in the order of JOURNEY_LABELS. Every stage shares one green; the icon and the stepper position tell them apart. */
+const STAGE_COLOURS = {
+  solid: "bg-primary text-primary-foreground",
+  halo: "ring-primary/25",
+  line: "before:bg-primary",
+  soft: "bg-card text-primary",
+  text: "text-primary",
+  panel: "bg-primary/10",
+};
+
 const STEP_LOOK: readonly Look[] = [
-  {
-    Icon: Send,
-    solid: "bg-sky-600 text-primary-foreground",
-    halo: "ring-sky-200",
-    line: "before:bg-sky-600",
-    soft: "bg-sky-100 text-sky-800",
-    text: "text-sky-700",
-    panel: "bg-sky-50",
-  },
-  {
-    Icon: Handshake,
-    solid: "bg-violet-600 text-primary-foreground",
-    halo: "ring-violet-200",
-    line: "before:bg-violet-600",
-    soft: "bg-violet-100 text-violet-800",
-    text: "text-violet-700",
-    panel: "bg-violet-50",
-  },
-  {
-    Icon: UserCheck,
-    solid: "bg-amber-600 text-primary-foreground",
-    halo: "ring-amber-200",
-    line: "before:bg-amber-600",
-    soft: "bg-amber-100 text-amber-900",
-    text: "text-amber-800",
-    panel: "bg-amber-50",
-  },
-  {
-    Icon: Truck,
-    solid: "bg-teal-600 text-primary-foreground",
-    halo: "ring-teal-200",
-    line: "before:bg-teal-600",
-    soft: "bg-teal-100 text-teal-800",
-    text: "text-teal-700",
-    panel: "bg-teal-50",
-  },
-  {
-    Icon: PackageCheck,
-    solid: "bg-primary text-primary-foreground",
-    halo: "ring-primary/25",
-    line: "before:bg-primary",
-    soft: "bg-success text-success-foreground",
-    text: "text-primary",
-    panel: "bg-success",
-  },
+  { Icon: Send, ...STAGE_COLOURS },
+  { Icon: Handshake, ...STAGE_COLOURS },
+  { Icon: UserCheck, ...STAGE_COLOURS },
+  { Icon: Truck, ...STAGE_COLOURS },
+  { Icon: PackageCheck, ...STAGE_COLOURS },
 ];
 
 function lookFor(step: number | null): Look {
@@ -207,7 +176,7 @@ const COUNT_LOOK: Partial<Record<string, { Icon: LucideIcon; tone: string }>> = 
   "Not completed": { Icon: CircleX, tone: "bg-warning text-warning-foreground" },
 };
 
-/** A soft tinted pill for the status word, in the colour of its step. */
+/** A white pill with green text for the status word, shown on the header band. */
 function StatusPill({ label, look }: { label: string; look: Look }) {
   return (
     <span
@@ -457,43 +426,47 @@ export function OverviewView() {
                 const next = nextStepLine(item.status);
                 const look = lookFor(step);
                 return (
-                  <li key={row.id} className="rounded-2xl bg-card p-5 shadow-sm ring-1 ring-border md:p-6">
-                    <div className="flex flex-col-reverse gap-3 md:flex-row md:items-start md:justify-between md:gap-6">
-                      <div className="flex min-w-0 items-start gap-4">
-                        <span
-                          aria-hidden
-                          className={`flex size-12 shrink-0 items-center justify-center rounded-full ${look.soft}`}
-                        >
-                          <look.Icon className="size-6" />
-                        </span>
-                        <div className="min-w-0">
-                          <h3 className="text-heading font-semibold text-balance text-foreground">{row.name}</h3>
-                          <p className="mt-0.5 text-body text-muted-foreground tabular-nums">
-                            {row.code}, {row.portions} {row.portions === 1 ? "portion" : "portions"}
-                          </p>
+                  <li key={row.id} className="overflow-hidden rounded-2xl bg-card shadow-sm ring-1 ring-border">
+                    <div className="bg-primary p-5 text-primary-foreground md:p-6">
+                      <div className="flex flex-col-reverse gap-3 md:flex-row md:items-start md:justify-between md:gap-6">
+                        <div className="flex min-w-0 items-start gap-4">
+                          <span
+                            aria-hidden
+                            className="flex size-12 shrink-0 items-center justify-center rounded-full bg-card text-primary"
+                          >
+                            <look.Icon className="size-6" />
+                          </span>
+                          <div className="min-w-0">
+                            <h3 className="text-heading font-semibold text-balance">{row.name}</h3>
+                            <p className="mt-0.5 text-body text-primary-foreground/80 tabular-nums">
+                              {row.code}, {row.portions} {row.portions === 1 ? "portion" : "portions"}
+                            </p>
+                          </div>
                         </div>
+                        <StatusPill label={row.status} look={look} />
                       </div>
-                      <StatusPill label={row.status} look={look} />
-                    </div>
 
-                    <div
-                      className={`mt-4 flex flex-col gap-3 rounded-xl px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-6 ${look.panel}`}
-                    >
-                      <p>
-                        <span className="block text-body text-muted-foreground">Pickup window</span>
-                        <span className="text-body-lg font-semibold text-foreground">{row.pickup}</span>
-                      </p>
-                      {countdown !== null ? (
-                        <p className={`flex items-center gap-2 text-body-lg font-semibold ${look.text}`}>
-                          <Clock aria-hidden className="size-5 shrink-0" />
-                          {countdown}
+                      <div className="mt-5 flex flex-col gap-3 border-t border-primary-foreground/20 pt-5 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
+                        <p>
+                          <span className="block text-body text-primary-foreground/85">Pickup window</span>
+                          <span className="text-body-lg font-semibold">{row.pickup}</span>
                         </p>
-                      ) : null}
+                        {countdown !== null ? (
+                          <p className="inline-flex w-fit items-center gap-2 rounded-full bg-card px-4 py-2 text-body-lg font-semibold text-primary">
+                            <Clock aria-hidden className="size-5 shrink-0" />
+                            {countdown}
+                          </p>
+                        ) : null}
+                      </div>
                     </div>
 
-                    {step !== null ? <JourneyStepper step={step} /> : null}
+                    {step !== null ? (
+                      <div className="px-5 md:px-6">
+                        <JourneyStepper step={step} />
+                      </div>
+                    ) : null}
 
-                    <div className="mt-5 flex flex-col gap-3 border-t pt-4 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
+                    <div className="mx-5 mt-5 mb-5 flex flex-col gap-3 border-t pt-4 sm:flex-row sm:items-center sm:justify-between sm:gap-6 md:mx-6 md:mb-6">
                       <p className="text-body text-muted-foreground">{next}</p>
                       {row.action ? (
                         <Button asChild variant="outline" className="h-11 w-full px-5 font-semibold sm:w-auto">
