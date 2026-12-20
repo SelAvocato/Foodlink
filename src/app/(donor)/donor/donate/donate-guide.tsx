@@ -82,14 +82,16 @@ export function DonateGuide({
 }) {
   return (
     <div className="flex flex-col gap-8">
-      <header className="rounded-3xl bg-primary px-6 py-8 text-primary-foreground md:px-10 md:py-10">
-        <span className="inline-flex rounded-full border border-primary-foreground/45 px-3 py-1 text-body font-medium">
-          {donorLabel}
-        </span>
-        <h1 className="mt-4 font-display text-display font-semibold">What can I donate?</h1>
-        <p className="mt-2 text-body-lg text-primary-foreground/80">
-          Check this list before you start.
-        </p>
+      <header className="-mx-[22px] -mt-[22px] bg-primary text-primary-foreground md:-mx-6 md:-mt-6">
+        <div className="mx-auto w-full max-w-[75rem] px-[22px] py-8 md:px-6">
+          <span className="inline-flex rounded-full border border-primary-foreground/45 px-3 py-1 text-body font-medium">
+            {donorLabel}
+          </span>
+          <h1 className="mt-4 text-balance text-display font-semibold">What can I donate?</h1>
+          <p className="mt-2 text-pretty text-body-lg text-primary-foreground/90">
+            Check this list before you start.
+          </p>
+        </div>
       </header>
 
       <div className="grid gap-4 lg:grid-cols-3">
