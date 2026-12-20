@@ -3,8 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { LocationPicker } from "@/components/map/location-picker";
 import { FeedbackBanner } from "@/components/shared/feedback-banner";
-import { PageHeader } from "@/components/shared/page-header";
-import { SectionCard } from "@/components/shared/section-card";
+import { PageSkeleton } from "@/components/shared/skeleton";
 import { Button } from "@/components/ui/button";
 import { SignOutButton } from "@/features/auth/sign-out-button";
 import { Input } from "@/components/ui/input";
@@ -58,8 +57,17 @@ async function loadProfile(): Promise<LoadResult> {
   }
 }
 
-const LABEL = "text-sm font-medium text-(--fl-ink)";
-const FIELD = "h-[53px] rounded-sm text-base";
+const LABEL = "text-sm font-medium text-foreground";
+
+const FORM_FIELDS: { id: keyof ProfileForm; label: string; type?: string }[] = [
+  { id: "contactNumber", label: "Contact number", type: "tel" },
+  { id: "streetLine1", label: "Pickup address" },
+  { id: "barangay", label: "Barangay" },
+  { id: "city", label: "City" },
+];
+
+const FIELD_GRID =
+  "grid w-full gap-6 sm:max-w-80 lg:max-w-none lg:grid-cols-[20rem_20rem] lg:gap-x-24";
 
 /** The two ARIA attributes an input needs while its error line is shown. */
 function ariaFor(id: string, error: string | undefined) {
@@ -70,7 +78,7 @@ function ariaFor(id: string, error: string | undefined) {
 function FieldError({ id, message }: { id: string; message?: string }) {
   if (message === undefined) return null;
   return (
-    <p id={`${id}-error`} role="alert" className="text-sm text-destructive">
+    <p id={`${id}-error`} role="alert" className="text-sm text-danger">
       {message}
     </p>
   );
@@ -103,7 +111,6 @@ function Field({
         type={type}
         value={value}
         disabled={disabled}
-        className={FIELD}
         onChange={(event) => onChange(event.target.value)}
         {...ariaFor(id, error)}
       />
@@ -112,9 +119,8 @@ function Field({
   );
 }
 
-/** Fills the same cards and field boxes as the real layout while the read is in flight. */
 // Same bar style as DataTableSkeleton (bg-border), because the shared Skeleton's
-// bg-muted/30 is barely visible on the white card.
+// bg-muted/30 is barely visible on a white page.
 function Skeleton({ className = "" }: { className?: string }) {
   return (
     <div
@@ -124,37 +130,25 @@ function Skeleton({ className = "" }: { className?: string }) {
   );
 }
 
+/** Same field grid as the real layout while the read is in flight. */
 function ProfileSkeleton() {
   return (
-    <div className="grid gap-[27px] lg:grid-cols-[1fr_168px]">
-      <SectionCard className="p-8">
-        <div role="status" aria-busy="true">
-          <span className="sr-only">Loading your profile…</span>
-          <Skeleton className="h-8 w-2/3" />
-          <Skeleton className="mt-3 h-5 w-1/2" />
-          <Skeleton className="mt-7 h-8 w-40" />
-          <div className="mt-11 grid gap-x-[27px] gap-y-9 md:grid-cols-2">
-            {Array.from({ length: 5 }).map((_, index) => (
-              <div key={index} className="flex flex-col gap-2">
-                <Skeleton className="h-5 w-24" />
-                <Skeleton className="h-[53px] w-full" />
-              </div>
-            ))}
+    <PageSkeleton label="Loading your profile" className="flex flex-col gap-10">
+      <div>
+        <Skeleton className="h-7 w-48" />
+        <Skeleton className="mt-2 h-5 w-64" />
+        <Skeleton className="mt-4 h-7 w-24" />
+      </div>
+      <div className={FIELD_GRID}>
+        {[0, 1, 2, 3, 4].map((slot) => (
+          <div key={slot} className="flex flex-col gap-2">
+            <Skeleton className="h-5 w-24" />
+            <Skeleton className="h-11 w-full" />
           </div>
-          <Skeleton className="mt-[52px] h-5 w-64" />
-          <Skeleton className="mt-1 h-5 w-72" />
-          <Skeleton className="mt-[52px] h-12 w-[232px]" />
-          <Skeleton className="mt-14 h-7 w-32" />
-          <Skeleton className="mt-3 h-5 w-2/3" />
-          <Skeleton className="mt-9 h-12 w-[232px]" />
-        </div>
-      </SectionCard>
-      <SectionCard tone="success" className="p-5">
-        <Skeleton className="h-6 w-24" />
-        <Skeleton className="mt-9 h-5 w-full" />
-        <Skeleton className="mt-5 h-5 w-full" />
-      </SectionCard>
-    </div>
+        ))}
+      </div>
+      <Skeleton className="h-12 w-full sm:w-[14.5rem]" />
+    </PageSkeleton>
   );
 }
 
@@ -168,6 +162,8 @@ export function ProfileView() {
   const [mapOpen, setMapOpen] = useState(false);
   // Read by the save handler, where the setSaving update has not happened yet.
   const savingRef = useRef(false);
+  const sectionRef = useRef<HTMLElement>(null);
+  const bannerRef = useRef<HTMLDivElement>(null);
   const { pin, setPin, flyTo, locating, locationMessage, pickOnMap, locateMe } =
     useCurrentLocation({ blocked: saving, onUserPin: () => setBanner(null) });
 
@@ -191,6 +187,12 @@ export function ProfileView() {
     };
   }, [retry, setPin]);
 
+  useEffect(() => {
+    if (banner !== null && banner.tone === "error") {
+      bannerRef.current?.scrollIntoView({ block: "center" });
+    }
+  }, [banner]);
+
   function retryLoad() {
     setLoad({ status: "loading" });
     setBanner(null);
@@ -210,6 +212,16 @@ export function ProfileView() {
     setBanner(null);
   }
 
+  /** Moves the screen to the first field that failed validation, so the donor sees what went wrong. */
+  function focusFirstInvalid() {
+    window.requestAnimationFrame(() => {
+      const field = sectionRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]');
+      if (!field) return;
+      field.scrollIntoView({ block: "center" });
+      field.focus({ preventScroll: true });
+    });
+  }
+
   async function handleSave() {
     if (savingRef.current) return;
     if (load.status !== "ready" || form === null || pin === null) return;
@@ -224,6 +236,7 @@ export function ProfileView() {
     if (!validation.ok) {
       setErrors(validation.errors);
       setBanner(null);
+      focusFirstInvalid();
       return;
     }
 
@@ -272,80 +285,67 @@ export function ProfileView() {
   const failed = load.status === "error" ? loadFailureBanner(load.failure) : null;
 
   return (
-    <div className="[&>*+*]:mt-10">
-      <PageHeader
-        title="Your profile"
-        description="Keep your contact and pickup information up to date."
-      />
+    <div className="text-foreground">
+      <section className="-mx-[22px] -mt-[22px] bg-primary text-primary-foreground md:-mx-6 md:-mt-6">
+        <div className="mx-auto w-full max-w-[75rem] px-[22px] py-8 md:px-6">
+          <h1 className="text-balance text-display font-semibold">Your profile</h1>
+          <p className="mt-1 text-pretty text-body text-primary-foreground/90">
+            Keep your contact and pickup information up to date.
+          </p>
+        </div>
+      </section>
 
-      {load.status === "loading" ? <ProfileSkeleton /> : null}
+      <div className="mx-auto flex max-w-6xl flex-col gap-10 pt-8">
+        {load.status === "loading" ? <ProfileSkeleton /> : null}
 
-      {failed !== null ? (
-        <FeedbackBanner
-          tone="error"
-          title={failed.title}
-          action={
-            load.status === "error" && load.failure === "error"
-              ? { label: "Try again", onClick: retryLoad }
-              : undefined
-          }
-        >
-          {failed.message}
-        </FeedbackBanner>
-      ) : null}
+        {failed !== null ? (
+          <FeedbackBanner
+            tone="error"
+            title={failed.title}
+            action={
+              load.status === "error" && load.failure === "error"
+                ? { label: "Try again", onClick: retryLoad }
+                : undefined
+            }
+          >
+            {failed.message}
+          </FeedbackBanner>
+        ) : null}
 
-      {load.status === "ready" && form !== null ? (
-        <>
-          {banner !== null ? (
-            <FeedbackBanner tone={banner.tone} title={banner.title}>
-              {banner.message}
-            </FeedbackBanner>
-          ) : null}
+        {load.status === "ready" && form !== null ? (
+          <>
+            {banner !== null ? (
+              <div ref={bannerRef}>
+                <FeedbackBanner tone={banner.tone} title={banner.title}>
+                  {banner.message}
+                </FeedbackBanner>
+              </div>
+            ) : null}
 
-          <div className="grid gap-[27px] lg:grid-cols-[1fr_168px]">
-            <SectionCard className="p-8">
-              <h2 className="text-2xl font-semibold text-foreground">{headerTitle(load.profile)}</h2>
-              <p className="mt-3 text-base text-muted-foreground">
+            <section ref={sectionRef} aria-labelledby="profile-heading" className="min-w-0">
+              <h2 id="profile-heading" className="text-balance text-heading font-semibold">
+                {headerTitle(load.profile)}
+              </h2>
+              <p className="mt-1 text-pretty text-body text-muted-foreground">
                 {donorTypeLabel(load.profile.donorType)} · {load.profile.email}
               </p>
-              <span className="mt-7 inline-flex h-8 items-center rounded-sm bg-(--fl-success) px-3.5 text-sm font-medium text-(--fl-primary)">
+              <span className="mt-4 inline-flex h-7 items-center rounded-full bg-primary/10 px-3 text-sm font-medium text-primary">
                 {statusBadge(load.profile.status)}
               </span>
 
-              <div className="mt-11 grid gap-x-[27px] gap-y-9 md:grid-cols-2">
-                <Field
-                  id="contactNumber"
-                  label="Contact number"
-                  type="tel"
-                  value={form.contactNumber}
-                  disabled={saving}
-                  error={errors.contactNumber}
-                  onChange={(value) => updateForm("contactNumber", value)}
-                />
-                <Field
-                  id="streetLine1"
-                  label="Pickup address"
-                  value={form.streetLine1}
-                  disabled={saving}
-                  error={errors.streetLine1}
-                  onChange={(value) => updateForm("streetLine1", value)}
-                />
-                <Field
-                  id="barangay"
-                  label="Barangay"
-                  value={form.barangay}
-                  disabled={saving}
-                  error={errors.barangay}
-                  onChange={(value) => updateForm("barangay", value)}
-                />
-                <Field
-                  id="city"
-                  label="City"
-                  value={form.city}
-                  disabled={saving}
-                  error={errors.city}
-                  onChange={(value) => updateForm("city", value)}
-                />
+              <div className={`${FIELD_GRID} mt-8`}>
+                {FORM_FIELDS.map(({ id, label, type }) => (
+                  <Field
+                    key={id}
+                    id={id}
+                    label={label}
+                    type={type}
+                    value={form[id]}
+                    disabled={saving}
+                    error={errors[id]}
+                    onChange={(value) => updateForm(id, value)}
+                  />
+                ))}
                 <div className="flex flex-col gap-2">
                   <span id="pin-label" className={LABEL}>
                     Address map pin
@@ -353,7 +353,9 @@ export function ProfileView() {
                   <div
                     role="group"
                     aria-labelledby="pin-label"
-                    className="flex h-[53px] items-center rounded-sm border border-input px-4 text-base text-foreground"
+                    className={`flex h-11 items-center rounded-sm border px-3 text-base text-foreground md:text-sm ${
+                      errors.pin === undefined ? "border-input" : "border-danger ring-3 ring-danger/20"
+                    }`}
                     {...ariaFor("pin", errors.pin)}
                   >
                     <span>{pin === null ? "No pin set yet" : formatPin(pin)}</span>
@@ -364,70 +366,71 @@ export function ProfileView() {
                       type="button"
                       aria-expanded={mapOpen}
                       onClick={() => setMapOpen((open) => !open)}
-                      className="rounded-sm hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                      className="h-full px-1 font-medium text-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                     >
                       {pin === null ? "Set pin" : "Change pin"}
                     </button>
                   </div>
                   <FieldError id="pin" message={errors.pin} />
                 </div>
-                {mapOpen ? (
-                  <div className="flex flex-col gap-3 md:col-span-2">
-                    <p className="text-sm text-muted-foreground">Tap or click the map to place the pin.</p>
-                    <div className="flex flex-wrap gap-3">
-                      <Button
-                        type="button"
-                        variant="outline"
-                        className="rounded-sm"
-                        disabled={locating || saving}
-                        onClick={locateMe}
-                      >
-                        {locating ? "Finding your location..." : "Use my current location"}
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="outline"
-                        className="rounded-sm"
-                        onClick={() => setMapOpen(false)}
-                      >
-                        Close map
-                      </Button>
-                    </div>
-                    {locationMessage !== null ? (
-                      <p role="alert" className="text-sm text-destructive">
-                        {locationMessage}
-                      </p>
-                    ) : null}
-                    <div className="overflow-hidden rounded-lg border border-input">
-                      <LocationPicker value={pin} flyTo={flyTo} onPick={pickOnMap} />
-                    </div>
-                  </div>
-                ) : null}
               </div>
 
+              {mapOpen ? (
+                <div className="mt-6 flex max-w-[46rem] flex-col gap-3">
+                  <p className="text-sm text-muted-foreground">Tap or click the map to place the pin.</p>
+                  <div className="flex flex-wrap gap-3">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      disabled={locating || saving}
+                      onClick={locateMe}
+                    >
+                      {locating ? "Finding your location..." : "Use my current location"}
+                    </Button>
+                    <Button type="button" variant="outline" onClick={() => setMapOpen(false)}>
+                      Close map
+                    </Button>
+                  </div>
+                  {locationMessage !== null ? (
+                    <p role="alert" className="text-sm text-danger">
+                      {locationMessage}
+                    </p>
+                  ) : null}
+                  <div className="overflow-hidden rounded-lg border border-input">
+                    <LocationPicker value={pin} flyTo={flyTo} onPick={pickOnMap} />
+                  </div>
+                </div>
+              ) : null}
+
               {errors.form !== undefined ? (
-                <p role="alert" className="mt-6 text-sm text-destructive">
+                <p role="alert" className="mt-6 text-sm text-danger">
                   {errors.form}
                 </p>
               ) : null}
 
-              <div className="mt-[52px] space-y-1 text-base text-muted-foreground">
+              <div className="mt-8 space-y-1 text-pretty text-body text-muted-foreground">
                 <p>{proofLine(load.profile.proof)}</p>
                 <p>Donor type is fixed after approval.</p>
+                <p>Contact details are only shared with users involved in your donation.</p>
+                <p>Proof documents remain private.</p>
               </div>
 
               <Button
                 type="button"
                 size="lg"
-                className="mt-[52px] w-[232px] rounded-sm text-base font-semibold"
+                className="mt-8 w-full sm:w-[14.5rem]"
                 disabled={saveDisabled}
                 onClick={() => void handleSave()}
               >
                 Save changes
               </Button>
+            </section>
 
-              <h2 className="mt-14 text-[22px] font-semibold text-foreground">Password</h2>
-              <p className="mt-3 text-base text-muted-foreground">
+            <section aria-labelledby="password-heading">
+              <h2 id="password-heading" className="text-balance text-heading font-semibold">
+                Password
+              </h2>
+              <p className="mt-1 text-pretty text-body text-muted-foreground">
                 Change your password using a verified email reset.
               </p>
               <Button
@@ -435,26 +438,16 @@ export function ProfileView() {
                 variant="outline"
                 size="lg"
                 disabled
-                className="mt-9 w-[232px] rounded-sm text-base font-semibold text-(--fl-primary)"
+                className="mt-4 w-full sm:w-[14.5rem]"
               >
                 Reset password
               </Button>
-            </SectionCard>
+            </section>
+          </>
+        ) : null}
 
-            <SectionCard tone="success" className="p-5">
-              <h2 className="text-xl font-semibold text-(--fl-primary)">Your data</h2>
-              <p className="mt-9 text-sm leading-[21px] text-muted-foreground">
-                Contact details are only shared with users involved in your donation.
-              </p>
-              <p className="mt-5 text-sm leading-[21px] text-muted-foreground">
-                Proof documents remain private.
-              </p>
-            </SectionCard>
-          </div>
-        </>
-      ) : null}
-
-      <SignOutButton className="h-[53px] w-full justify-center rounded-sm border border-border bg-card text-base font-semibold md:hidden" />
+        <SignOutButton className="w-full justify-center border border-border bg-card text-base font-semibold md:hidden" />
+      </div>
     </div>
   );
 }
