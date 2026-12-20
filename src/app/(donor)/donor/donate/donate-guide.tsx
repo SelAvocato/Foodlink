@@ -94,51 +94,53 @@ export function DonateGuide({
         </div>
       </header>
 
-      <div className="grid gap-4 lg:grid-cols-3">
-        <ListPanel
-          title="Accepted from establishments"
-          items={ESTABLISHMENT_ITEMS}
-          tone="accepted"
-          Icon={Store}
-        />
-        <ListPanel
-          title="Accepted from individuals"
-          items={INDIVIDUAL_ITEMS}
-          tone="accepted"
-          Icon={User}
-        />
-        <ListPanel
-          title="Never accepted"
-          items={NEVER_ACCEPTED_ITEMS}
-          tone="never"
-          Icon={Ban}
-        />
-      </div>
+      <div className="mx-auto flex w-full max-w-6xl flex-col gap-8">
+        <div className="grid gap-4 lg:grid-cols-3">
+          <ListPanel
+            title="Accepted from establishments"
+            items={ESTABLISHMENT_ITEMS}
+            tone="accepted"
+            Icon={Store}
+          />
+          <ListPanel
+            title="Accepted from individuals"
+            items={INDIVIDUAL_ITEMS}
+            tone="accepted"
+            Icon={User}
+          />
+          <ListPanel
+            title="Never accepted"
+            items={NEVER_ACCEPTED_ITEMS}
+            tone="never"
+            Icon={Ban}
+          />
+        </div>
 
-      <div className="flex items-start gap-3 rounded-2xl bg-warning p-5 text-warning-foreground md:p-6">
-        <Info aria-hidden="true" className="mt-1 size-5 shrink-0" />
-        <div>
-          <h2 className="font-display text-heading font-semibold">Your checklist matters.</h2>
-          <p className="mt-1 max-w-prose text-body-lg">
-            AI checks visible signs only. It cannot confirm bacterial safety,
-            temperature history, or allergens. The volunteer will independently
-            inspect and photograph the food at pickup.
+        <div className="flex items-start gap-3 rounded-2xl bg-warning p-5 text-warning-foreground md:p-6">
+          <Info aria-hidden="true" className="mt-1 size-5 shrink-0" />
+          <div>
+            <h2 className="font-display text-heading font-semibold">Your checklist matters.</h2>
+            <p className="mt-1 max-w-prose text-body-lg">
+              AI checks visible signs only. It cannot confirm bacterial safety,
+              temperature history, or allergens. The volunteer will independently
+              inspect and photograph the food at pickup.
+            </p>
+          </div>
+        </div>
+
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-6">
+          <Button
+            type="button"
+            size="lg"
+            className="w-full px-6 font-semibold sm:w-auto"
+            onClick={onStart}
+          >
+            Start donation
+          </Button>
+          <p className="text-body text-muted-foreground">
+            Your progress saves as a draft after each step.
           </p>
         </div>
-      </div>
-
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-6">
-        <Button
-          type="button"
-          size="lg"
-          className="w-full px-6 font-semibold sm:w-auto"
-          onClick={onStart}
-        >
-          Start donation
-        </Button>
-        <p className="text-body text-muted-foreground">
-          Your progress saves as a draft after each step.
-        </p>
       </div>
     </div>
   );
