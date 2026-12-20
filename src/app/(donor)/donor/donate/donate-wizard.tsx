@@ -81,6 +81,10 @@ const profileSchema = z.object({
   profile: z.object({ donorType: z.string().nullable() }),
 });
 
+function StepFrame({ children }: { children: React.ReactNode }) {
+  return <div className="mx-auto max-w-6xl">{children}</div>;
+}
+
 function donorLabelFor(donorType: string | null): string {
   if (donorType === "ESTABLISHMENT") return "Establishment donor";
   if (donorType === "INDIVIDUAL") return "Individual donor";
@@ -300,85 +304,101 @@ export function DonateWizard({ hasDraftParam, initialDraftId }: DonateWizardProp
 
   if (step === "checklist" && passedDraft !== null) {
     return (
-      <ChecklistStep
-        categoryName={passedDraft.category.name}
-        categoryCode={passedDraft.category.code}
-        requiresPreparedTime={passedDraft.category.requiresPreparedTime}
-        requiresStorageInfo={passedDraft.category.requiresStorageInfo}
-        donationId={passedDraft.donationId}
-        initialAllergenCodes={passedDraft.allergenCodes}
-        initialAllergenOtherText={passedDraft.allergenOtherText}
-        allergens={options.status === "ready" ? options.allergens : []}
-        onComplete={handleChecklistComplete}
-      />
+      <StepFrame>
+        <ChecklistStep
+          categoryName={passedDraft.category.name}
+          categoryCode={passedDraft.category.code}
+          requiresPreparedTime={passedDraft.category.requiresPreparedTime}
+          requiresStorageInfo={passedDraft.category.requiresStorageInfo}
+          donationId={passedDraft.donationId}
+          initialAllergenCodes={passedDraft.allergenCodes}
+          initialAllergenOtherText={passedDraft.allergenOtherText}
+          allergens={options.status === "ready" ? options.allergens : []}
+          onComplete={handleChecklistComplete}
+        />
+      </StepFrame>
     );
   }
 
   if (step === "details" && passedDraft !== null) {
     return (
-      <DetailsStep
-        donationId={passedDraft.donationId}
-        categoryName={passedDraft.category.name}
-        donorLabel={donorLabel}
-        onBack={handleDetailsBack}
-        onSaved={handleDetailsSaved}
-      />
+      <StepFrame>
+        <DetailsStep
+          donationId={passedDraft.donationId}
+          categoryName={passedDraft.category.name}
+          donorLabel={donorLabel}
+          onBack={handleDetailsBack}
+          onSaved={handleDetailsSaved}
+        />
+      </StepFrame>
     );
   }
 
   if (step === "review" && passedDraft !== null) {
     return (
-      <ReviewPanel
-        donationId={passedDraft.donationId}
-        categoryName={passedDraft.category.name}
-        requiresPreparedTime={passedDraft.category.requiresPreparedTime}
-        donorLabel={donorLabel}
-        allergenOptions={options.status === "ready" ? options.allergens : NO_ALLERGENS}
-        onNeeds={handleReviewNeeds}
-        onBack={handleReviewBack}
-      />
+      <StepFrame>
+        <ReviewPanel
+          donationId={passedDraft.donationId}
+          categoryName={passedDraft.category.name}
+          requiresPreparedTime={passedDraft.category.requiresPreparedTime}
+          donorLabel={donorLabel}
+          allergenOptions={options.status === "ready" ? options.allergens : NO_ALLERGENS}
+          onNeeds={handleReviewNeeds}
+          onBack={handleReviewBack}
+        />
+      </StepFrame>
     );
   }
 
   if (step === "photo") {
     return (
-      <PhotoStep
-        categories={options.status === "ready" ? options.categories : []}
-        categoriesLoading={options.status === "loading"}
-        categoriesError={options.status === "error"}
-        onRetryCategories={retryCategories}
-        onPassed={handlePassed}
-        initialDraft={resumedDraft ?? undefined}
-      />
+      <StepFrame>
+        <PhotoStep
+          categories={options.status === "ready" ? options.categories : []}
+          categoriesLoading={options.status === "loading"}
+          categoriesError={options.status === "error"}
+          onRetryCategories={retryCategories}
+          onPassed={handlePassed}
+          initialDraft={resumedDraft ?? undefined}
+        />
+      </StepFrame>
     );
   }
 
   if (step === "resume") {
     if (resumeView === "not_found") {
       return (
-        <ProblemCard
-          tone="missing"
-          title="Draft not found"
-          actionLabel="Start a new donation"
-          onAction={handleStartOver}
-        >
-          We could not find that draft. It may have been posted or removed.
-        </ProblemCard>
+        <StepFrame>
+          <ProblemCard
+            tone="missing"
+            title="Draft not found"
+            actionLabel="Start a new donation"
+            onAction={handleStartOver}
+          >
+            We could not find that draft. It may have been posted or removed.
+          </ProblemCard>
+        </StepFrame>
       );
     }
     if (resumeView === "failed") {
       return (
-        <ProblemCard
-          tone="failed"
-          title="Could not load your draft"
-          actionLabel="Try again"
-          onAction={retryResume}
-        >
-          We could not load your draft. Check your connection, then try again.
-        </ProblemCard>
+        <StepFrame>
+          <ProblemCard
+            tone="failed"
+            title="Could not load your draft"
+            actionLabel="Try again"
+            onAction={retryResume}
+          >
+            We could not load your draft. Check your connection, then try again.
+          </ProblemCard>
+        </StepFrame>
       );
     }
-    return <WizardLoading />;
+    return (
+      <StepFrame>
+        <WizardLoading />
+      </StepFrame>
+    );
   }
 
   return <DonateGuide donorLabel={donorLabel} onStart={handleStart} />;
