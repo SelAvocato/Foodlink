@@ -27,16 +27,16 @@ const NAV_ITEMS: NavItem[] = [
   { href: "/donor/donations", label: "My donations", icon: Users },
   { href: "/donor/donate", label: "Donate", icon: ShieldCheck },
   { href: "/donor/messages", label: "Messages", icon: Package, soon: true },
-  { href: "/donor/achievements", label: "Achievements", icon: Users, soon: true },
+  { href: "/donor/achievements", label: "Achievements", icon: Trophy },
   { href: "/donor/profile", label: "Profile", icon: Clock },
 ];
 
-// Mobile tab bar (below md). Messages and Achievements are shown greyed like the
-// sidebar until their pages exist (p25, p16).
+// Mobile tab bar (below md). Messages is shown greyed like the sidebar until its page
+// exists (p25).
 const TAB_ITEMS: NavItem[] = [
   { href: "/donor/dashboard", label: "Donations", icon: Package },
   { href: "/donor/messages", label: "Messages", icon: MessageSquare, soon: true },
-  { href: "/donor/achievements", label: "Achievements", icon: Trophy, soon: true },
+  { href: "/donor/achievements", label: "Achievements", icon: Trophy },
   { href: "/donor/profile", label: "Profile", icon: UserIcon },
 ];
 
