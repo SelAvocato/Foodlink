@@ -90,10 +90,10 @@ export function OrganizationShell({
 
   return (
     <div className="min-h-dvh bg-background lg:grid lg:grid-cols-[240px_minmax(0,1fr)]">
-      <aside className="sticky top-0 hidden h-dvh bg-card p-4 lg:block">{sidebar()}</aside>
+      <aside className="border-r border-border sticky top-0 hidden h-dvh bg-card p-4 lg:block">{sidebar()}</aside>
 
       <div className="min-w-0">
-        <header className="flex min-h-16 items-center justify-between gap-3 bg-card px-5 lg:bg-transparent lg:px-8">
+        <header className="border-b border-border flex min-h-16 items-center justify-between gap-3 bg-card px-5 lg:bg-transparent lg:px-8">
           <div className="flex items-center gap-2">
             <button
               type="button"

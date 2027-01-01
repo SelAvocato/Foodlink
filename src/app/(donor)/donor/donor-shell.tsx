@@ -71,7 +71,7 @@ export function DonorShell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="flex min-h-screen flex-col bg-white md:flex-row">
-      <aside className="hidden w-full shrink-0 flex-col bg-white md:sticky md:top-0 md:flex md:h-screen md:w-[242px] md:self-start">
+      <aside className="border-r border-border hidden w-full shrink-0 flex-col bg-white md:sticky md:top-0 md:flex md:h-screen md:w-[242px] md:self-start">
         <div className="flex h-[78px] items-center gap-2 px-7">
           <Leaf aria-hidden className="size-5 text-[#176448]" />
           <span className="text-2xl font-bold text-[#176448]">FoodLink</span>
@@ -121,7 +121,7 @@ export function DonorShell({ children }: { children: React.ReactNode }) {
         </div>
       </aside>
       <div className="flex min-w-0 flex-1 flex-col bg-[#f5f7f5]">
-        <header className="sticky top-0 z-10 flex h-[70px] items-center bg-white px-[22px] text-sm text-[#63746d] md:h-[78px] md:px-8">
+        <header className="border-b border-border sticky top-0 z-10 flex h-[70px] items-center bg-white px-[22px] text-sm text-[#63746d] md:h-[78px] md:px-8">
           <div className="flex items-center gap-2 md:hidden">
             <Leaf aria-hidden className="size-6 text-[#176448]" />
             <span className="text-[22px] font-bold text-[#176448]">FoodLink</span>

@@ -149,7 +149,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
       </Dialog>
 
       <div className="flex min-w-0 flex-1 flex-col bg-background">
-        <header className="sticky top-0 z-10 flex min-h-[64px] items-center gap-3 bg-card px-4 py-3 text-sm text-muted-foreground sm:px-6 md:h-[78px] md:px-8 md:py-0">
+        <header className="border-b border-border sticky top-0 z-10 flex min-h-[64px] items-center gap-3 bg-card px-4 py-3 text-sm text-muted-foreground sm:px-6 md:h-[78px] md:px-8 md:py-0">
           <Button
             type="button"
             variant="outline"

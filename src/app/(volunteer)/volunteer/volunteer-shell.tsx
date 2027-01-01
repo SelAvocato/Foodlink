@@ -34,7 +34,7 @@ export function VolunteerShell({ children }: { children: React.ReactNode }) {
       </header>
 
       {/* Phone: app bar with logo, Log out and a static bell. */}
-      <header className="flex h-16 items-center justify-between bg-card px-5 md:hidden">
+      <header className="border-b border-border flex h-16 items-center justify-between bg-card px-5 md:hidden">
         <span className="flex items-center gap-2 text-xl font-bold text-primary">
           <Leaf aria-hidden className="size-6" />
           FoodLink
