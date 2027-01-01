@@ -1,10 +1,10 @@
 import { useId, type KeyboardEvent, type ReactNode } from "react";
 import Link from "next/link";
 import { ArrowRight, Search } from "lucide-react";
-import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
+import { DonateFoodButton } from "@/components/shared/donate-food-button";
 import { EmptyState } from "@/components/shared/empty-state";
 import type { TabItem } from "@/components/shared/tab-bar";
 import { SortableTable, type SortableColumn } from "@/components/shared/sortable-table";
@@ -418,12 +418,7 @@ export function DonationsView(props: DonationsViewProps) {
               {rowHint}
             </p>
           </div>
-          <Button
-            asChild
-            className="w-full shrink-0 bg-card text-primary hover:bg-card/90 focus-visible:ring-primary-foreground sm:w-auto sm:min-w-[210px]"
-          >
-            <Link href="/donor/donate">Donate food</Link>
-          </Button>
+          <DonateFoodButton />
         </div>
       </section>
       <div className="mx-auto flex max-w-6xl flex-col gap-5 pt-5">

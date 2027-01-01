@@ -14,6 +14,7 @@ import {
   UserCheck,
   type LucideIcon,
 } from "lucide-react";
+import { DonateFoodButton } from "@/components/shared/donate-food-button";
 import { PageBand } from "@/components/shared/page-band";
 import { Button } from "@/components/ui/button";
 import {
@@ -317,14 +318,7 @@ export function OverviewView() {
       <PageBand
         title={title}
         description={subtitle}
-        action={
-          <Button
-            asChild
-            className="w-full shrink-0 bg-card text-primary hover:bg-card/90 focus-visible:ring-primary-foreground sm:w-auto sm:min-w-[210px]"
-          >
-            <Link href="/donor/donate">Donate food</Link>
-          </Button>
-        }
+        action={<DonateFoodButton />}
       />
       <div className="mx-auto max-w-6xl space-y-8 pt-5">
         {strip !== null ? (
