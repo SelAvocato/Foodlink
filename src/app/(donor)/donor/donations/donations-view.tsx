@@ -165,7 +165,7 @@ const COLUMNS: SortableColumn<DonationRowView, DonationSortKey>[] = [
   },
 ];
 
-/** Underline tabs: same roles and arrow keys as the shared TabBar. */
+/** Pill tabs: same roles and arrow keys as the shared TabBar. */
 function DonationTabs({
   tabs,
   value,
@@ -189,7 +189,7 @@ function DonationTabs({
     <div
       role="tablist"
       aria-label={label}
-      className="flex gap-6 overflow-x-auto overflow-y-hidden border-b border-border"
+      className="-mx-1 flex scroll-pr-12 gap-2 overflow-x-auto pl-1 pr-12 [mask-image:linear-gradient(to_right,black_calc(100%_-_3rem),transparent)] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
     >
       {tabs.map((t, i) => {
         const active = t.id === value;
@@ -203,26 +203,19 @@ function DonationTabs({
             tabIndex={active ? 0 : -1}
             onClick={() => onChange(t.id)}
             onKeyDown={(e) => onKeyDown(e, i)}
-            className={cn(
-              "flex min-h-11 shrink-0 items-center gap-2 border-b-[3px] text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
-              active
-                ? "border-primary text-foreground"
-                : "border-transparent text-muted-foreground hover:text-foreground",
-            )}
+            className="group flex min-h-11 shrink-0 items-center focus-visible:outline-none"
           >
-            {t.label}
-            {typeof t.count === "number" ? (
-              <span
-                className={cn(
-                  "text-xs tabular-nums",
-                  active
-                    ? "rounded-full bg-primary px-2 py-0.5 font-semibold text-primary-foreground"
-                    : "font-medium text-muted-foreground",
-                )}
-              >
-                {t.count}
-              </span>
-            ) : null}
+            <span
+              className={cn(
+                "flex h-8 items-center gap-2 rounded-full border border-primary px-4 text-sm font-semibold transition-colors group-focus-visible:ring-2 group-focus-visible:ring-ring group-focus-visible:ring-offset-2",
+                active ? "bg-primary text-primary-foreground" : "text-primary group-hover:bg-primary/10",
+              )}
+            >
+              {t.label}
+              {typeof t.count === "number" ? (
+                <span className="text-xs font-medium tabular-nums">{t.count}</span>
+              ) : null}
+            </span>
           </button>
         );
       })}
@@ -417,11 +410,11 @@ export function DonationsView(props: DonationsViewProps) {
       <section className="-mx-[22px] -mt-[22px] bg-primary text-primary-foreground md:-mx-6 md:-mt-6">
         <div className="mx-auto flex w-full max-w-[75rem] flex-col gap-4 px-[22px] py-8 md:flex-row md:items-center md:justify-between md:px-6">
           <div className="min-w-0">
-            <h1 className="text-balance text-display font-semibold">My donations</h1>
-            <p className="mt-1 text-pretty text-body text-primary-foreground/90">
+            <h1 className="text-balance text-display font-semibold leading-8">My donations</h1>
+            <p className="text-pretty text-body text-primary-foreground/90">
               Follow every donation, from draft to documented distribution.
             </p>
-            <p className="mt-2 text-pretty text-sm text-primary-foreground/85">
+            <p className="text-pretty text-sm text-primary-foreground/85">
               {rowHint}
             </p>
           </div>
