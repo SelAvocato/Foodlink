@@ -3,18 +3,18 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import {
-  CircleCheck,
-  CircleX,
   Clock,
-  FilePen,
+  FilePenLine,
   Handshake,
   Package,
   PackageCheck,
+  PackageX,
   Send,
   Truck,
   UserCheck,
   type LucideIcon,
 } from "lucide-react";
+import { PageBand } from "@/components/shared/page-band";
 import { Button } from "@/components/ui/button";
 import {
   REQUEST_TIMEOUT_MS,
@@ -168,12 +168,12 @@ function lookFor(step: number | null): Look {
   return step === null ? NEUTRAL_LOOK : (STEP_LOOK[step] ?? NEUTRAL_LOOK);
 }
 
-/** Icon and circle colour for each count card. */
+/** Icon and icon colour for each count. */
 const COUNT_LOOK: Partial<Record<string, { Icon: LucideIcon; tone: string }>> = {
-  "Active donations": { Icon: Truck, tone: "bg-success text-primary" },
-  "Saved draft": { Icon: FilePen, tone: "bg-muted text-muted-foreground" },
-  Completed: { Icon: CircleCheck, tone: "bg-primary text-primary-foreground" },
-  "Not completed": { Icon: CircleX, tone: "bg-warning text-warning-foreground" },
+  "Active donations": { Icon: Truck, tone: "text-primary" },
+  "Saved draft": { Icon: FilePenLine, tone: "text-muted-foreground" },
+  Completed: { Icon: PackageCheck, tone: "text-primary" },
+  "Not completed": { Icon: PackageX, tone: "text-warning-foreground" },
 };
 
 /** A white pill with green text for the status word, shown on the header band. */
@@ -313,210 +313,209 @@ export function OverviewView() {
       : `${activeCount} ${activeCount === 1 ? "donation is" : "donations are"} in progress.`;
 
   return (
-    <div className="max-w-5xl space-y-8">
-      <header className="flex flex-col gap-5 md:flex-row md:items-end md:justify-between">
-        <div className="space-y-1.5">
-          <h1 className="font-display text-title text-balance text-foreground md:text-display">{title}</h1>
-          {subtitle !== null ? <p className="text-body-lg text-pretty text-muted-foreground">{subtitle}</p> : null}
-        </div>
-        <Button asChild size="lg" className="w-full px-8 font-semibold sm:w-auto">
-          <Link href="/donor/donate">Donate food</Link>
-        </Button>
-      </header>
-
-      {strip !== null ? (
-        <p
-          role="status"
-          className="flex items-start gap-3 rounded-2xl bg-warning px-5 py-4 text-body-lg font-medium text-warning-foreground shadow-sm ring-1 ring-warning-foreground/10"
-        >
-          <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-background/70">
-            <Clock aria-hidden className="size-5" />
-          </span>
-          <span className="pt-1 text-pretty">{strip}</span>
-        </p>
-      ) : null}
-
-      {loading ? <Bar className="h-28 rounded-2xl" /> : null}
-      {ready ? (
-        <section aria-label="Donation counts">
-          <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-2xl bg-border shadow-sm ring-1 ring-border md:grid-cols-4">
-            {countItems.map(([label, value]) => {
-              const look = COUNT_LOOK[label] ?? { Icon: Package, tone: "bg-muted text-muted-foreground" };
-              return (
-                <div key={label} className="flex flex-col-reverse gap-2 bg-card px-5 py-5 md:px-6">
-                  <dt className="text-body font-medium text-muted-foreground">{label}</dt>
-                  <dd className="flex items-center gap-3 font-display text-display font-semibold tabular-nums lining-nums text-foreground">
-                    <span
-                      aria-hidden
-                      className={`flex size-10 shrink-0 items-center justify-center rounded-full ${look.tone}`}
-                    >
-                      <look.Icon className="size-5" />
-                    </span>
-                    {value}
-                  </dd>
-                </div>
-              );
-            })}
-          </dl>
-        </section>
-      ) : null}
-
-      {failed ? (
-        <div
-          role="alert"
-          className="flex flex-col gap-3 rounded-2xl border border-danger bg-card px-5 py-4 text-danger shadow-sm sm:flex-row sm:items-center sm:justify-between"
-        >
-          <div>
-            <p className="text-body-lg font-semibold">Could not load your donations</p>
-            <p className="text-body">Check your connection and try again.</p>
-          </div>
-          <button
-            type="button"
-            className={TRY_AGAIN}
-            onClick={() => {
-              setState(null);
-              setRetry((value) => value + 1);
-            }}
+    <div>
+      <PageBand
+        title={title}
+        description={subtitle}
+        action={
+          <Button
+            asChild
+            className="w-full shrink-0 bg-card text-primary hover:bg-card/90 focus-visible:ring-primary-foreground sm:w-auto sm:min-w-[210px]"
           >
-            Try again
-          </button>
-        </div>
-      ) : (
-        <section aria-labelledby="active-heading" className="space-y-4">
-          <div className="flex items-baseline justify-between gap-4">
-            <h2 id="active-heading" className="text-heading font-semibold text-foreground">
-              Active donations
-            </h2>
-            <Link href="/donor/donations" className={TEXT_LINK}>
-              View all
-            </Link>
-          </div>
+            <Link href="/donor/donate">Donate food</Link>
+          </Button>
+        }
+      />
+      <div className="mx-auto max-w-6xl space-y-8 pt-5">
+        {strip !== null ? (
+          <p
+            role="status"
+            className="flex items-start gap-3 rounded-2xl bg-warning px-5 py-4 text-body-lg font-medium text-warning-foreground shadow-sm ring-1 ring-warning-foreground/10"
+          >
+            <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-background/70">
+              <Clock aria-hidden className="size-5" />
+            </span>
+            <span className="pt-1 text-pretty">{strip}</span>
+          </p>
+        ) : null}
 
-          {loading ? (
-            <div className="space-y-4">
-              <p role="status" className="sr-only">
-                Loading your donations
-              </p>
-              <Bar className="h-52 rounded-2xl" />
-              <Bar className="h-52 rounded-2xl" />
-            </div>
-          ) : rows.length === 0 ? (
-            <div className="flex flex-col items-center gap-5 rounded-2xl bg-card px-6 py-12 text-center shadow-sm ring-1 ring-border">
-              <span className="flex size-14 items-center justify-center rounded-full bg-success text-primary">
-                <Package aria-hidden className="size-7" />
-              </span>
-              <div className="max-w-sm">
-                <p className="text-heading font-semibold text-foreground">{EMPTY_ACTIVE.title}</p>
-                <p className="mt-1 text-body text-pretty text-muted-foreground">{EMPTY_ACTIVE.description}</p>
-              </div>
-              <Button
-                asChild
-                variant="outline"
-                size="lg"
-                className="border-primary px-6 font-semibold text-primary hover:bg-success"
-              >
-                <Link href="/donor/donate">Donate food</Link>
-              </Button>
-            </div>
-          ) : (
-            <ul className="space-y-4">
-              {rows.map(({ item, row }) => {
-                const step = journeyStep(item.status);
-                const countdown = now === null ? null : rowCountdown(item, now);
-                const next = nextStepLine(item.status);
-                const look = lookFor(step);
+        {loading ? <Bar className="h-28 rounded-2xl" /> : null}
+        {ready ? (
+          <section aria-label="Donation counts">
+            <dl className="grid grid-cols-2 border-b border-border md:grid-cols-4">
+              {countItems.map(([label, value]) => {
+                const look = COUNT_LOOK[label] ?? { Icon: Package, tone: "text-muted-foreground" };
                 return (
-                  <li key={row.id} className="overflow-hidden rounded-2xl bg-card shadow-sm ring-1 ring-border">
-                    <div className="bg-primary p-5 text-primary-foreground md:p-6">
-                      <div className="flex flex-col-reverse gap-3 md:flex-row md:items-start md:justify-between md:gap-6">
-                        <div className="flex min-w-0 items-start gap-4">
-                          <span
-                            aria-hidden
-                            className="flex size-12 shrink-0 items-center justify-center rounded-full bg-card text-primary"
-                          >
-                            <look.Icon className="size-6" />
-                          </span>
-                          <div className="min-w-0">
-                            <h3 className="text-heading font-semibold text-balance">{row.name}</h3>
-                            <p className="mt-0.5 text-body text-primary-foreground/80 tabular-nums">
-                              {row.code}, {row.portions} {row.portions === 1 ? "portion" : "portions"}
-                            </p>
-                          </div>
-                        </div>
-                        <StatusPill label={row.status} look={look} />
-                      </div>
-
-                      <div className="mt-5 flex flex-col gap-3 border-t border-primary-foreground/20 pt-5 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
-                        <p>
-                          <span className="block text-body text-primary-foreground/85">Pickup window</span>
-                          <span className="text-body-lg font-semibold">{row.pickup}</span>
-                        </p>
-                        {countdown !== null ? (
-                          <p className="inline-flex w-fit items-center gap-2 rounded-full bg-card px-4 py-2 text-body-lg font-semibold text-primary">
-                            <Clock aria-hidden className="size-5 shrink-0" />
-                            {countdown}
-                          </p>
-                        ) : null}
-                      </div>
-                    </div>
-
-                    {step !== null ? (
-                      <div className="px-5 md:px-6">
-                        <JourneyStepper step={step} />
-                      </div>
-                    ) : null}
-
-                    <div className="mx-5 mt-5 mb-5 flex flex-col gap-3 border-t pt-4 sm:flex-row sm:items-center sm:justify-between sm:gap-6 md:mx-6 md:mb-6">
-                      <p className="text-body text-muted-foreground">{next}</p>
-                      {row.action ? (
-                        <Button asChild variant="outline" className="h-11 w-full px-5 font-semibold sm:w-auto">
-                          <Link href={row.action.href}>View tracking</Link>
-                        </Button>
-                      ) : null}
-                    </div>
-                  </li>
+                  <div key={label} className="flex flex-col-reverse gap-2 border-border py-6 max-md:even:border-l max-md:even:pl-4 max-md:nth-[n+3]:border-t md:border-l md:px-6 md:first:border-l-0 md:first:pl-0">
+                    <dt className="text-body-lg font-medium text-muted-foreground">{label}</dt>
+                    <dd className="flex items-center gap-4 text-5xl font-semibold tabular-nums text-foreground">
+                      <look.Icon aria-hidden className={`size-10 shrink-0 ${look.tone}`} />
+                      {value}
+                    </dd>
+                  </div>
                 );
               })}
-            </ul>
-          )}
-        </section>
-      )}
+            </dl>
+          </section>
+        ) : null}
 
-      {ready && list !== null ? (
-        <section
-          aria-labelledby="impact-heading"
-          className="rounded-2xl bg-primary p-6 text-primary-foreground shadow-sm md:p-8"
-        >
-          <h2 id="impact-heading" className="text-heading font-semibold">
-            Your impact
-          </h2>
-          <dl className="mt-6 grid gap-6 sm:grid-cols-3 sm:gap-0 sm:divide-x sm:divide-primary-foreground/25">
-            <div className="flex flex-col-reverse gap-1 sm:px-6 sm:first:pl-0 sm:last:pr-0">
-              <dt className="text-body text-primary-foreground/85">Donations completed</dt>
-              <dd className="font-display text-display font-semibold tabular-nums lining-nums">
-                {list.counts.completed}
-              </dd>
+        {failed ? (
+          <div
+            role="alert"
+            className="flex flex-col gap-3 rounded-2xl border border-danger bg-card px-5 py-4 text-danger shadow-sm sm:flex-row sm:items-center sm:justify-between"
+          >
+            <div>
+              <p className="text-body-lg font-semibold">Could not load your donations</p>
+              <p className="text-body">Check your connection and try again.</p>
             </div>
-            <div className="flex flex-col-reverse gap-1 sm:px-6 sm:first:pl-0 sm:last:pr-0">
-              <dt className="text-body text-primary-foreground/85">Portions donated</dt>
-              <dd className="font-display text-display font-semibold tabular-nums lining-nums">
-                <ImpactNumber value={impact === null ? null : impact.portionsDonated} loading={impactLoading} />
-              </dd>
+            <button
+              type="button"
+              className={TRY_AGAIN}
+              onClick={() => {
+                setState(null);
+                setRetry((value) => value + 1);
+              }}
+            >
+              Try again
+            </button>
+          </div>
+        ) : (
+          <section aria-labelledby="active-heading" className="space-y-4">
+            <div className="flex items-baseline justify-between gap-4">
+              <h2 id="active-heading" className="text-heading font-semibold text-foreground">
+                Active donations
+              </h2>
+              <Link href="/donor/donations" className={TEXT_LINK}>
+                View all
+              </Link>
             </div>
-            <div className="flex flex-col-reverse gap-1 sm:px-6 sm:first:pl-0 sm:last:pr-0">
-              <dt className="text-body text-primary-foreground/85">People served</dt>
-              <dd className="font-display text-display font-semibold tabular-nums lining-nums">
-                <ImpactNumber value={impact === null ? null : impact.peopleServed} loading={impactLoading} />
-              </dd>
-            </div>
-          </dl>
-          {impactFailed ? (
-            <p className="mt-6 max-w-xl text-body">
-              Portions donated and people served could not be loaded. Reload the page to try again.
-            </p>
-          ) : null}
-        </section>
-      ) : null}
+
+            {loading ? (
+              <div className="space-y-4">
+                <p role="status" className="sr-only">
+                  Loading your donations
+                </p>
+                <Bar className="h-52 rounded-2xl" />
+                <Bar className="h-52 rounded-2xl" />
+              </div>
+            ) : rows.length === 0 ? (
+              <div className="flex flex-col items-center gap-5 rounded-2xl bg-card px-6 py-12 text-center shadow-sm ring-1 ring-border">
+                <span className="flex size-14 items-center justify-center rounded-full bg-success text-primary">
+                  <Package aria-hidden className="size-7" />
+                </span>
+                <div className="max-w-sm">
+                  <p className="text-heading font-semibold text-foreground">{EMPTY_ACTIVE.title}</p>
+                  <p className="mt-1 text-body text-pretty text-muted-foreground">{EMPTY_ACTIVE.description}</p>
+                </div>
+                <Button
+                  asChild
+                  variant="outline"
+                  size="lg"
+                  className="border-primary px-6 font-semibold text-primary hover:bg-success"
+                >
+                  <Link href="/donor/donate">Donate food</Link>
+                </Button>
+              </div>
+            ) : (
+              <ul className="space-y-4">
+                {rows.map(({ item, row }) => {
+                  const step = journeyStep(item.status);
+                  const countdown = now === null ? null : rowCountdown(item, now);
+                  const next = nextStepLine(item.status);
+                  const look = lookFor(step);
+                  return (
+                    <li key={row.id} className="overflow-hidden rounded-2xl bg-card shadow-sm ring-1 ring-border">
+                      <div className="bg-primary/90 p-5 text-primary-foreground md:p-6">
+                        <div className="flex flex-col-reverse gap-3 md:flex-row md:items-start md:justify-between md:gap-6">
+                          <div className="flex min-w-0 items-start gap-4">
+                            <span
+                              aria-hidden
+                              className="flex size-12 shrink-0 items-center justify-center rounded-full bg-card text-primary"
+                            >
+                              <look.Icon className="size-6" />
+                            </span>
+                            <div className="min-w-0">
+                              <h3 className="text-heading font-semibold text-balance">{row.name}</h3>
+                              <p className="mt-0.5 text-body text-primary-foreground/80 tabular-nums">
+                                {row.code}, {row.portions} {row.portions === 1 ? "portion" : "portions"}
+                              </p>
+                            </div>
+                          </div>
+                          <StatusPill label={row.status} look={look} />
+                        </div>
+
+                        <div className="mt-5 flex flex-col gap-3 border-t border-primary-foreground/20 pt-5 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
+                          <p>
+                            <span className="block text-body text-primary-foreground/85">Pickup window</span>
+                            <span className="text-body-lg font-semibold">{row.pickup}</span>
+                          </p>
+                          {countdown !== null ? (
+                            <p className="inline-flex w-fit items-center gap-2 rounded-full bg-card px-4 py-2 text-body-lg font-semibold text-primary">
+                              <Clock aria-hidden className="size-5 shrink-0" />
+                              {countdown}
+                            </p>
+                          ) : null}
+                        </div>
+                      </div>
+
+                      {step !== null ? (
+                        <div className="px-5 md:px-6">
+                          <JourneyStepper step={step} />
+                        </div>
+                      ) : null}
+
+                      <div className="mx-5 mt-5 mb-5 flex flex-col gap-3 border-t pt-4 sm:flex-row sm:items-center sm:justify-between sm:gap-6 md:mx-6 md:mb-6">
+                        <p className="text-body text-muted-foreground">{next}</p>
+                        {row.action ? (
+                          <Button asChild variant="outline" className="h-11 w-full px-5 font-semibold sm:w-auto">
+                            <Link href={row.action.href}>View tracking</Link>
+                          </Button>
+                        ) : null}
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </section>
+        )}
+
+        {ready && list !== null ? (
+          <section
+            aria-labelledby="impact-heading"
+            className="rounded-2xl bg-primary p-6 text-primary-foreground shadow-sm md:p-8"
+          >
+            <h2 id="impact-heading" className="text-heading font-semibold">
+              Your impact
+            </h2>
+            <dl className="mt-6 grid gap-6 sm:grid-cols-3 sm:gap-0 sm:divide-x sm:divide-primary-foreground/25">
+              <div className="flex flex-col-reverse gap-1 sm:px-6 sm:first:pl-0 sm:last:pr-0">
+                <dt className="text-body text-primary-foreground/85">Donations completed</dt>
+                <dd className="font-display text-display font-semibold tabular-nums lining-nums">
+                  {list.counts.completed}
+                </dd>
+              </div>
+              <div className="flex flex-col-reverse gap-1 sm:px-6 sm:first:pl-0 sm:last:pr-0">
+                <dt className="text-body text-primary-foreground/85">Portions donated</dt>
+                <dd className="font-display text-display font-semibold tabular-nums lining-nums">
+                  <ImpactNumber value={impact === null ? null : impact.portionsDonated} loading={impactLoading} />
+                </dd>
+              </div>
+              <div className="flex flex-col-reverse gap-1 sm:px-6 sm:first:pl-0 sm:last:pr-0">
+                <dt className="text-body text-primary-foreground/85">People served</dt>
+                <dd className="font-display text-display font-semibold tabular-nums lining-nums">
+                  <ImpactNumber value={impact === null ? null : impact.peopleServed} loading={impactLoading} />
+                </dd>
+              </div>
+            </dl>
+            {impactFailed ? (
+              <p className="mt-6 max-w-xl text-body">
+                Portions donated and people served could not be loaded. Reload the page to try again.
+              </p>
+            ) : null}
+          </section>
+        ) : null}
+      </div>
     </div>
   );
 }
