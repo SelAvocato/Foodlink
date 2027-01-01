@@ -3,7 +3,7 @@
 Living notes for teammates and AI tools. Read this before making changes.
 Keep it short. When a PR changes a decision, a rule or a gotcha below, update this file in the same PR.
 
-Last updated: 2026-12-31
+Last updated: 2027-01-01
 
 ## 1. What FoodLink is
 
@@ -325,6 +325,7 @@ Before opening a PR: lint, typecheck, test and build must pass locally.
 | Dec 30 | Dependency audit cleared (branch chore/dependency-audit): `package.json` now overrides `mysql2` to 3.26.1 (the lockfile had 3.24.4, flagged high, pulled in by the Prisma CLI) and plain `npm audit fix` moved `semver` to 6.3.2 and 7.8.6; `npm audit` then showed 0. Dependabot's `prisma` 8.0.1 update was closed unmerged because it is a major version jump. Decision: Braylle. |
 | Dec 31 | Donor Achievements page (p16, `/donor/achievements`, branch feat/donor-achievements): shows donations completed, portions donated and people served from GET /api/donor/achievements in large figures under a green band (new shared component `src/components/shared/page-band.tsx`, used only by this page so far). Badge thresholds are undecided and no SQL seeds a badge, so the page shows one grayed medal, "Milestone badges" and a line saying what badges are and that they are not available yet, and ignores the earned and inProgress lists. That line is an exception to the grayed-out-with-no-extra-text rule, for this screen only; the section needs a follow-up once thresholds are set. The Achievements links in donor-shell.tsx are now on. Decision: Braylle. |
 | Dec 31 | Heads-up for Veni: Registration approvals (p30, `/admin/registrations`) and Screening reviews (p31, `/admin/screenings`) are listed under Braylle in the frontend assignment, but Veni is to redesign them so they match the other admin pages. Decision: Braylle. |
+| Jan 1 | Donor overview header and counts (overview-view.tsx; branch feat/overview-band) supersede those parts of the Dec 19 layout. The greeting and subtitle sit in the shared PageBand (action slot added in #229) with a white Donate food button, and the content below is centred at max-w-6xl. The four counts are an open row (2 by 2 below 768 px) with larger numbers, bare icons and divider lines. The donation card tops are bg-primary/90 so they differ from the band. Logic and wording are unchanged. Decision: Braylle. |
 
 ## 10. Open questions
 
