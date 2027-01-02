@@ -27,11 +27,13 @@ export function ProblemCard({
   actionLabel,
   onAction,
   href,
+  headingLevel: Heading = "h1",
 }: {
   tone: "missing" | "failed";
   title: string;
   children: ReactNode;
   actionLabel: string;
+  headingLevel?: "h1" | "h2";
 } & ({ onAction: () => void; href?: never } | { href: string; onAction?: never })) {
   const { card, band, Icon } = TONES[tone];
   return (
@@ -46,7 +48,7 @@ export function ProblemCard({
         >
           <Icon className="size-7" />
         </span>
-        <h1 className="font-display text-heading font-semibold md:text-title">{title}</h1>
+        <Heading className="font-display text-heading font-semibold md:text-title">{title}</Heading>
       </div>
       <div className="flex flex-col items-start gap-5 p-6 md:p-8">
         <p className="text-body-lg">{children}</p>
