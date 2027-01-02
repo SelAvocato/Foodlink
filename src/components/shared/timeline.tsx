@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { Check, ChevronLeft, ChevronRight, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-export type TimelineImage = { src: string; label: string };
+export type TimelineImage = { src: string; label: string; caption?: string };
 
 export type TimelineStep = {
   title: string;
@@ -90,7 +90,7 @@ export function PhotoThumbnails({ images }: { images: TimelineImage[] }) {
             <button
               type="button"
               onClick={() => setOpen({ images, index: n })}
-              aria-label={`View ${img.label} larger`}
+              aria-label={[`View ${img.label} larger`, img.caption && `uploaded ${img.caption}`].filter(Boolean).join(", ")}
               className="flex flex-col items-start gap-1 rounded-sm text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -99,7 +99,9 @@ export function PhotoThumbnails({ images }: { images: TimelineImage[] }) {
                 alt=""
                 className="block h-auto max-h-48 w-auto max-w-48 rounded-sm border border-border object-contain"
               />
-              <span className="text-xs leading-4 text-muted-foreground">{img.label}</span>
+              <span className="max-w-48 text-xs leading-4 text-muted-foreground tabular-nums">
+                {img.caption ?? img.label}
+              </span>
             </button>
           </li>
         ))}

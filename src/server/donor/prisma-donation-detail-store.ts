@@ -1,9 +1,13 @@
-import type { DonationPhotoKeys, DonorDonationDetailStore } from "@/server/donor/donation-detail";
+import type {
+  DonationPhotoKeys,
+  DonorDonationDetailStore,
+  StoredPhoto,
+} from "@/server/donor/donation-detail";
 import { prisma } from "@/server/db";
 
 type ReportRow = { report: unknown };
-type ImageRow = { storage_key: string; image_role: string };
-type DistributionPhotoRow = { storage_key: string };
+type ImageRow = { storage_key: string; image_role: string; created_at: Date };
+type DistributionPhotoRow = { storage_key: string; created_at: Date };
 
 /**
  * Thin adapter over fn_donation_report. The viewer role is the literal DONOR in the
@@ -26,7 +30,7 @@ export const prismaDonationDetailStore: DonorDonationDetailStore = {
   },
 
   /**
-   * The storage keys of the donation's stored photos. The service calls this only
+   * The storage key and upload time of each stored photo. The service calls this only
    * after findReport's ownership check passed, so there is no second ownership check
    * here. Only active donation_images rows count; a retake soft-deletes the old row.
    * Distribution photos follow their entry's distributed_on, then their own
@@ -43,7 +47,7 @@ export const prismaDonationDetailStore: DonorDonationDetailStore = {
         // Newest first: there is no unique index on either role, so if a retake ever
         // left two active rows the latest one is the photo the donor should see.
         orderBy: [{ created_at: "desc" }, { id: "desc" }],
-        select: { storage_key: true, image_role: true },
+        select: { storage_key: true, image_role: true, created_at: true },
       }),
       prisma.distribution_entry_photos.findMany({
         where: { distribution_entries: { donation_id: donationId } },
@@ -52,18 +56,22 @@ export const prismaDonationDetailStore: DonorDonationDetailStore = {
           { created_at: "asc" },
           { id: "asc" },
         ],
-        select: { storage_key: true },
+        select: { storage_key: true, created_at: true },
       }),
     ]);
 
     return {
-      pickup: firstKeyForRole(images, "PICKUP_PHOTO"),
-      handover: firstKeyForRole(images, "HANDOVER_PROOF"),
-      distribution: distributionPhotos.map((photo: DistributionPhotoRow) => photo.storage_key),
+      pickup: firstPhotoForRole(images, "PICKUP_PHOTO"),
+      handover: firstPhotoForRole(images, "HANDOVER_PROOF"),
+      distribution: distributionPhotos.map((photo: DistributionPhotoRow) => ({
+        key: photo.storage_key,
+        uploadedAt: photo.created_at,
+      })),
     };
   },
 };
 
-function firstKeyForRole(rows: ImageRow[], role: string): string | null {
-  return rows.find((row) => row.image_role === role)?.storage_key ?? null;
+function firstPhotoForRole(rows: ImageRow[], role: string): StoredPhoto | null {
+  const row = rows.find((entry) => entry.image_role === role);
+  return row === undefined ? null : { key: row.storage_key, uploadedAt: row.created_at };
 }

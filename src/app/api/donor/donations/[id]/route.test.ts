@@ -213,10 +213,13 @@ describe("GET /api/donor/donations/[id]", () => {
     const PICKUP_KEY = "pickup/22222222-2222-4222-8222-222222222222.jpg";
     const HANDOVER_KEY = "handover/33333333-3333-4333-8333-333333333333.jpg";
     const DISTRIBUTION_KEY = "handover/44444444-4444-4444-8444-444444444444.jpg";
+    const PICKUP_AT = new Date("2026-11-13T08:00:00.000Z");
+    const HANDOVER_AT = new Date("2026-11-13T09:00:00.000Z");
+    const DISTRIBUTION_AT = new Date("2026-11-13T10:00:00.000Z");
     findPhotoKeys().mockResolvedValue({
-      pickup: PICKUP_KEY,
-      handover: HANDOVER_KEY,
-      distribution: [DISTRIBUTION_KEY],
+      pickup: { key: PICKUP_KEY, uploadedAt: PICKUP_AT },
+      handover: { key: HANDOVER_KEY, uploadedAt: HANDOVER_AT },
+      distribution: [{ key: DISTRIBUTION_KEY, uploadedAt: DISTRIBUTION_AT }],
     });
     getSignedUrl
       .mockResolvedValueOnce("https://signed.example/photo-1?token=fake")
@@ -229,9 +232,11 @@ describe("GET /api/donor/donations/[id]", () => {
     expect(res.headers.get("Cache-Control")).toBe("no-store");
     const body = await res.json();
     expect(body.photos).toEqual({
-      pickup: "https://signed.example/photo-1?token=fake",
-      handover: "https://signed.example/photo-2?token=fake",
-      distribution: ["https://signed.example/photo-3?token=fake"],
+      pickup: { url: "https://signed.example/photo-1?token=fake", uploadedAt: PICKUP_AT.toISOString() },
+      handover: { url: "https://signed.example/photo-2?token=fake", uploadedAt: HANDOVER_AT.toISOString() },
+      distribution: [
+        { url: "https://signed.example/photo-3?token=fake", uploadedAt: DISTRIBUTION_AT.toISOString() },
+      ],
     });
     expect(body.report.donation.id).toBe(VALID_ID);
     expect(findPhotoKeys()).toHaveBeenCalledTimes(1);

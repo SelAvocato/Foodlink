@@ -1,16 +1,20 @@
 import {
   donorDonationReportSchema,
+  type DonorDonationPhoto,
   type DonorDonationPhotos,
   type DonorDonationReport,
 } from "@/contracts/donor-donation-detail";
 import { DEFAULT_SIGNED_URL_SECONDS, type Storage } from "@/lib/storage";
 import { safeErrorSummary } from "@/lib/safe-error";
 
-/** The storage keys of a donation's photos; they never leave this service. */
+/** A stored photo's storage key and upload time; the key never leaves this service. */
+export type StoredPhoto = { key: string; uploadedAt: Date };
+
+/** The stored photos of a donation; keys never leave this service. */
 export type DonationPhotoKeys = {
-  pickup: string | null;
-  handover: string | null;
-  distribution: string[];
+  pickup: StoredPhoto | null;
+  handover: StoredPhoto | null;
+  distribution: StoredPhoto[];
 };
 
 export type DonorDonationDetailStorage = Pick<Storage, "getSignedUrl">;
@@ -89,15 +93,16 @@ function withSignDeadline<T>(work: Promise<T>, ms: number): Promise<T> {
 async function signOrNull(
   deps: { storage: DonorDonationDetailStorage },
   donationId: string,
-  key: string | null,
+  stored: StoredPhoto | null,
   photo: "pickup" | "handover" | "distribution",
-): Promise<string | null> {
-  if (key === null) return null;
+): Promise<DonorDonationPhoto | null> {
+  if (stored === null) return null;
   try {
-    return await withSignDeadline(
-      deps.storage.getSignedUrl(key, DEFAULT_SIGNED_URL_SECONDS),
+    const url = await withSignDeadline(
+      deps.storage.getSignedUrl(stored.key, DEFAULT_SIGNED_URL_SECONDS),
       PHOTO_SIGN_TIMEOUT_MS,
     );
+    return { url, uploadedAt: stored.uploadedAt.toISOString() };
   } catch (error) {
     console.error("Donor donation photo URL failed", {
       donationId,
@@ -120,15 +125,17 @@ async function signedPhotos(
     signOrNull(deps, donationId, keys.pickup, "pickup"),
     signOrNull(deps, donationId, keys.handover, "handover"),
     Promise.all(
-      keys.distribution.map((key) => signOrNull(deps, donationId, key, "distribution")),
+      keys.distribution.map((stored) => signOrNull(deps, donationId, stored, "distribution")),
     ),
   ]);
 
   return {
     pickup,
     handover,
-    // A failed key is gone from the list, so the screen numbers the rest 1..n.
-    distribution: distribution.filter((url): url is string => url !== null),
+    // A failed photo is gone from the list, so the screen numbers the rest 1..n.
+    distribution: distribution.filter(
+      (photo): photo is DonorDonationPhoto => photo !== null,
+    ),
   };
 }
 

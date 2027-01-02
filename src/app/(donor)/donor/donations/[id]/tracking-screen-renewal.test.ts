@@ -17,7 +17,14 @@ function ready(tag: string): LoadDecision {
   return {
     kind: "ready",
     report: { tag } as unknown as TrackingReport,
-    photos: { pickup: `https://signed.example/${tag}`, handover: null, distribution: [] },
+    photos: {
+      pickup: {
+        url: `https://signed.example/${tag}`,
+        uploadedAt: "2026-11-13T08:00:00.000Z",
+      },
+      handover: null,
+      distribution: [],
+    },
   };
 }
 

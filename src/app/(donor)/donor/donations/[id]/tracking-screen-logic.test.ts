@@ -50,9 +50,11 @@ describe("classifyLoad", () => {
 
   it("is ready on a 2xx answer that carries a report and photos", () => {
     const photos: DonorDonationPhotos = {
-      pickup: "https://signed.example/pickup",
+      pickup: { url: "https://signed.example/pickup", uploadedAt: "2026-11-13T08:00:00.000Z" },
       handover: null,
-      distribution: ["https://signed.example/distribution-1"],
+      distribution: [
+        { url: "https://signed.example/distribution-1", uploadedAt: "2026-11-13T09:00:00.000Z" },
+      ],
     };
     const body = parsed(photos);
 
