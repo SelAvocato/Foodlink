@@ -7,6 +7,7 @@ import { REQUEST_TIMEOUT_MS, statusLabel } from "@/app/(donor)/donor/donations/d
 import { Breadcrumb, type Crumb } from "@/components/shared/breadcrumb";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { PageSkeleton, ProblemCard, Skeleton } from "@/components/shared";
+import { PageBand } from "@/components/shared/page-band";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import {
   CANCEL_FAILURE_MESSAGE,
@@ -220,6 +221,7 @@ export function TrackingScreen({ id }: { id: string }) {
     content = (
       <PendingShell>
         <ProblemCard
+          headingLevel="h2"
           tone="missing"
           title="Donation not found"
           actionLabel="Back to My donations"
@@ -233,6 +235,7 @@ export function TrackingScreen({ id }: { id: string }) {
     content = (
       <PendingShell>
         <ProblemCard
+          headingLevel="h2"
           tone="failed"
           title="Could not load this donation"
           actionLabel="Try again"
@@ -326,14 +329,17 @@ export function TrackingScreen({ id }: { id: string }) {
   );
 }
 
-/** The shell for loading and failure states: the one crumb (phones only), then the body. */
+/** The shell for loading and failure states: the band, the one crumb (phones only), then the body. */
 function PendingShell({ children }: { children: ReactNode }) {
   return (
-    <div className="mx-auto max-w-5xl text-foreground">
-      <div className="md:hidden">
-        <Breadcrumb items={[LIST_CRUMB]} />
+    <div className="text-foreground">
+      <PageBand title="Donation tracking" />
+      <div className="mx-auto max-w-6xl pt-5">
+        <div className="md:hidden">
+          <Breadcrumb items={[LIST_CRUMB]} />
+        </div>
+        <div className="mt-6 md:mt-0">{children}</div>
       </div>
-      <div className="mt-6 md:mt-0">{children}</div>
     </div>
   );
 }

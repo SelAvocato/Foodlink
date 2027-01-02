@@ -1,6 +1,8 @@
+import { Clock, PackageCheck, PackageX } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { Breadcrumb, type Crumb } from "@/components/shared/breadcrumb";
+import { PageBand } from "@/components/shared/page-band";
 import {
   PhotoThumbnails,
   Timeline,
@@ -48,20 +50,20 @@ export function TrackingView(props: TrackingViewProps) {
   const { actions, food, pickup } = props;
   return (
     <div className="text-foreground">
-      <div className="mx-auto flex max-w-5xl flex-col gap-6">
-        <header>
-          {/* From md up the donor top bar has the breadcrumb. */}
-          <div className="md:hidden">
-            <Breadcrumb items={props.crumbs} />
-          </div>
-          <div className="mt-2 md:mt-0 flex flex-wrap items-center justify-between gap-3">
-            <h1 className="font-display text-display">{props.title}</h1>
-            <StatusBadge tone={props.statusTone} className={props.ended ? "text-danger" : undefined}>
-              {props.statusLabel}
-            </StatusBadge>
-          </div>
-          <p className="mt-1 text-body-lg">{props.meta}</p>
-        </header>
+      <PageBand
+        title={props.title}
+        description={props.meta}
+        action={
+          <StatusBadge tone={props.statusTone} className={props.ended ? "w-fit bg-card text-danger" : "w-fit bg-card text-primary"}>
+            {props.statusLabel}
+          </StatusBadge>
+        }
+      />
+      <div className="mx-auto flex max-w-6xl flex-col gap-6 pt-5">
+        {/* From md up the donor top bar has the breadcrumb. */}
+        <div className="md:hidden">
+          <Breadcrumb items={props.crumbs} />
+        </div>
 
         <section
           className={`flex flex-col gap-4 rounded-2xl border p-5 md:flex-row md:items-center md:justify-between md:p-6 ${props.ended ? "border-danger bg-card" : "bg-success"}`}
@@ -163,6 +165,9 @@ export function TrackingView(props: TrackingViewProps) {
 }
 
 function FoodWent({ food }: { food: FoodCard }) {
+  if (food.mode !== "waiting" && food.went !== null) {
+    return <FoodDetails went={food.went} photos={food.photos} />;
+  }
   return (
     <section className={PANEL}>
       <h2 className={HEADING}>Where your food went</h2>
@@ -170,12 +175,10 @@ function FoodWent({ food }: { food: FoodCard }) {
         <p className="mt-2 text-body-lg text-muted-foreground">
           Distribution details appear here after your food is delivered.
         </p>
-      ) : food.went === null ? (
+      ) : (
         <p className="mt-2 text-body-lg text-danger">
           Distribution details could not be loaded. Reload the page to try again.
         </p>
-      ) : (
-        <FoodDetails went={food.went} photos={food.photos} />
       )}
     </section>
   );
@@ -183,48 +186,58 @@ function FoodWent({ food }: { food: FoodCard }) {
 
 function FoodDetails({ went, photos }: { went: WhereFoodWent; photos: TimelineImage[] }) {
   const parts = [
-    { label: "distributed", value: went.distributed, color: "bg-primary" },
-    { label: "unusable", value: went.unusable, color: "bg-danger" },
-    { label: "not yet recorded", value: went.remaining, color: "bg-border" },
+    { label: "distributed", value: went.distributed, color: "bg-primary", Icon: PackageCheck, iconColor: "text-primary" },
+    { label: "unusable", value: went.unusable, color: "bg-danger", Icon: PackageX, iconColor: "text-danger" },
+    { label: "not yet recorded", value: went.remaining, color: "bg-border", Icon: Clock, iconColor: "text-muted-foreground" },
   ];
   return (
-    <>
-      <div aria-hidden className="mt-4 flex h-4 overflow-hidden rounded-full bg-border">
-        {parts.map((part) => (
-          <span
-            key={part.label}
-            className={part.color}
-            style={{ width: `${went.donated > 0 ? (part.value / went.donated) * 100 : 0}%` }}
-          />
-        ))}
+    <section className="overflow-hidden rounded-2xl bg-card shadow-sm ring-1 ring-border">
+      <div className="bg-primary/90 p-5 text-primary-foreground md:p-6">
+        <h2 className={HEADING}>Where your food went</h2>
+        <p className="mt-3 flex flex-wrap items-baseline gap-x-3">
+          <span className="text-5xl font-semibold tabular-nums">{went.peopleServed}</span>
+          <span className="text-body-lg">{went.peopleServed === 1 ? "person" : "people"} served</span>
+        </p>
       </div>
-      <ul className="mt-3 flex flex-wrap gap-x-6 gap-y-2">
-        {parts.map((part) => (
-          <li key={part.label} className="flex items-center gap-2">
-            <span aria-hidden className={`size-3 rounded-full ${part.color}`} />
-            <span className={HEADING}>{part.value}</span>
-            <span className="text-body">{part.label}</span>
-          </li>
-        ))}
-      </ul>
-      <p className="mt-4 text-body-lg">{counted(went.peopleServed, "person", "people")} served</p>
-      {went.entries.length > 0 ? (
-        <ul className="mt-3 divide-y border-y">
-          {went.entries.map((entry, index) => (
-            <li key={index} className="py-3">
-              <p className="text-body-lg font-semibold">{entry.place}</p>
-              <p className="text-body">{entry.group}, {entry.date}</p>
-              <p className="text-body text-muted-foreground">
-                {counted(entry.portions, "portion", "portions")} for {counted(entry.people, "person", "people")}
-              </p>
+      <div className="p-5 md:p-6">
+        <div aria-hidden className="flex h-4 overflow-hidden rounded-full bg-border">
+          {parts.map((part) => (
+            <span
+              key={part.label}
+              className={part.color}
+              style={{ width: `${went.donated > 0 ? (part.value / went.donated) * 100 : 0}%` }}
+            />
+          ))}
+        </div>
+        <ul className="grid grid-cols-3 divide-x divide-border border-b border-border">
+          {parts.map((part) => (
+            <li key={part.label} className="py-4 pl-4 first:pl-0">
+              <span className="flex items-center gap-2 md:gap-4">
+                <part.Icon aria-hidden className={`size-5 shrink-0 md:size-8 ${part.iconColor}`} />
+                <span className="text-2xl font-semibold tabular-nums md:text-4xl">{part.value}</span>
+              </span>
+              <span className="mt-1 block text-body-lg">{part.label}</span>
             </li>
           ))}
         </ul>
-      ) : null}
-      {went.unusableLines.map((line, index) => (
-        <p key={index} className="mt-3 text-body">{line}</p>
-      ))}
-      {photos.length > 0 ? <PhotoThumbnails images={photos} /> : null}
-    </>
+        {went.entries.length > 0 ? (
+          <ul className="divide-y divide-border">
+            {went.entries.map((entry, index) => (
+              <li key={index} className="py-3">
+                <p className="text-body-lg font-semibold">{entry.place}</p>
+                <p className="text-body">{entry.group}, {entry.date}</p>
+                <p className="text-body text-muted-foreground">
+                  {counted(entry.portions, "portion", "portions")} for {counted(entry.people, "person", "people")}
+                </p>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+        {went.unusableLines.map((line, index) => (
+          <p key={index} className="mt-3 text-body">{line}</p>
+        ))}
+        {photos.length > 0 ? <PhotoThumbnails images={photos} /> : null}
+      </div>
+    </section>
   );
 }
