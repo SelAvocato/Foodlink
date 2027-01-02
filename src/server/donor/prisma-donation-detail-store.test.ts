@@ -23,6 +23,10 @@ const OLD_PICKUP_KEY = "pickup/44444444-4444-4444-8444-444444444444.jpg";
 const HANDOVER_KEY = "handover/55555555-5555-4555-8555-555555555555.jpg";
 const DISTRIBUTION_KEY_1 = "handover/66666666-6666-4666-8666-666666666666.jpg";
 const DISTRIBUTION_KEY_2 = "handover/77777777-7777-4777-8777-777777777777.jpg";
+const PICKUP_AT = new Date("2026-11-13T08:00:00.000Z");
+const HANDOVER_AT = new Date("2026-11-13T09:00:00.000Z");
+const DISTRIBUTION_AT_1 = new Date("2026-11-13T10:00:00.000Z");
+const DISTRIBUTION_AT_2 = new Date("2026-11-13T11:00:00.000Z");
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -31,20 +35,23 @@ beforeEach(() => {
 });
 
 describe("prismaDonationDetailStore.findPhotoKeys", () => {
-  it("returns the active pickup and handover keys plus every distribution key", async () => {
+  it("returns active pickup and handover photos plus every distribution photo with upload time", async () => {
     mocks.findImages.mockResolvedValue([
-      { storage_key: PICKUP_KEY, image_role: "PICKUP_PHOTO" },
-      { storage_key: HANDOVER_KEY, image_role: "HANDOVER_PROOF" },
+      { storage_key: PICKUP_KEY, image_role: "PICKUP_PHOTO", created_at: PICKUP_AT },
+      { storage_key: HANDOVER_KEY, image_role: "HANDOVER_PROOF", created_at: HANDOVER_AT },
     ]);
     mocks.findDistributionPhotos.mockResolvedValue([
-      { storage_key: DISTRIBUTION_KEY_1 },
-      { storage_key: DISTRIBUTION_KEY_2 },
+      { storage_key: DISTRIBUTION_KEY_1, created_at: DISTRIBUTION_AT_1 },
+      { storage_key: DISTRIBUTION_KEY_2, created_at: DISTRIBUTION_AT_2 },
     ]);
 
     await expect(prismaDonationDetailStore.findPhotoKeys(DONATION_ID)).resolves.toEqual({
-      pickup: PICKUP_KEY,
-      handover: HANDOVER_KEY,
-      distribution: [DISTRIBUTION_KEY_1, DISTRIBUTION_KEY_2],
+      pickup: { key: PICKUP_KEY, uploadedAt: PICKUP_AT },
+      handover: { key: HANDOVER_KEY, uploadedAt: HANDOVER_AT },
+      distribution: [
+        { key: DISTRIBUTION_KEY_1, uploadedAt: DISTRIBUTION_AT_1 },
+        { key: DISTRIBUTION_KEY_2, uploadedAt: DISTRIBUTION_AT_2 },
+      ],
     });
   });
 
@@ -58,7 +65,7 @@ describe("prismaDonationDetailStore.findPhotoKeys", () => {
         image_role: { in: ["PICKUP_PHOTO", "HANDOVER_PROOF"] },
       },
       orderBy: [{ created_at: "desc" }, { id: "desc" }],
-      select: { storage_key: true, image_role: true },
+      select: { storage_key: true, image_role: true, created_at: true },
     });
   });
 
@@ -72,21 +79,22 @@ describe("prismaDonationDetailStore.findPhotoKeys", () => {
         { created_at: "asc" },
         { id: "asc" },
       ],
-      select: { storage_key: true },
+      select: { storage_key: true, created_at: true },
     });
   });
 
   it("uses the newest row when two active photos share a role", async () => {
     // The query returns newest first; the first row of each role wins.
+    const olderPickupAt = new Date("2026-11-12T08:00:00.000Z");
     mocks.findImages.mockResolvedValue([
-      { storage_key: PICKUP_KEY, image_role: "PICKUP_PHOTO" },
-      { storage_key: HANDOVER_KEY, image_role: "HANDOVER_PROOF" },
-      { storage_key: OLD_PICKUP_KEY, image_role: "PICKUP_PHOTO" },
+      { storage_key: PICKUP_KEY, image_role: "PICKUP_PHOTO", created_at: PICKUP_AT },
+      { storage_key: HANDOVER_KEY, image_role: "HANDOVER_PROOF", created_at: HANDOVER_AT },
+      { storage_key: OLD_PICKUP_KEY, image_role: "PICKUP_PHOTO", created_at: olderPickupAt },
     ]);
 
     const keys = await prismaDonationDetailStore.findPhotoKeys(DONATION_ID);
 
-    expect(keys.pickup).toBe(PICKUP_KEY);
+    expect(keys.pickup).toEqual({ key: PICKUP_KEY, uploadedAt: PICKUP_AT });
   });
 
   it("returns nulls and an empty list when the donation has no photos", async () => {

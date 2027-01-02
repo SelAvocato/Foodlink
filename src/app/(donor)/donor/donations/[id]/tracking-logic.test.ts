@@ -123,22 +123,59 @@ describe("parseTrackingResponse", () => {
     const parsed = parseTrackingResponse({
       report: makeReport(),
       photos: {
-        pickup: "https://signed.example/photo-1?token=fake",
+        pickup: {
+          url: "https://signed.example/photo-1?token=fake",
+          uploadedAt: "2026-11-13T08:00:00.000Z",
+        },
         handover: null,
-        distribution: ["https://signed.example/photo-2?token=fake"],
+        distribution: [
+          {
+            url: "https://signed.example/photo-2?token=fake",
+            uploadedAt: "2026-11-13T09:00:00.000Z",
+          },
+        ],
       },
     });
 
     expect(parsed?.photos).toEqual({
-      pickup: "https://signed.example/photo-1?token=fake",
+      pickup: {
+        url: "https://signed.example/photo-1?token=fake",
+        uploadedAt: "2026-11-13T08:00:00.000Z",
+      },
       handover: null,
-      distribution: ["https://signed.example/photo-2?token=fake"],
+      distribution: [
+        {
+          url: "https://signed.example/photo-2?token=fake",
+          uploadedAt: "2026-11-13T09:00:00.000Z",
+        },
+      ],
     });
   });
 
   it("returns null when the photos have the wrong shape", () => {
     for (const photos of [
       "not an object",
+      {
+        pickup: { url: "https://signed.example/photo-1?token=fake" },
+        handover: null,
+        distribution: [],
+      },
+      {
+        pickup: { url: "https://signed.example/photo-1?token=fake", uploadedAt: "13 Nov 2026" },
+        handover: null,
+        distribution: [],
+      },
+      {
+        pickup: {
+          url: "https://signed.example/photo-1?token=fake",
+          uploadedAt: "2026-11-13T08:00:00.000Z",
+          key: "pickup/x.jpg",
+        },
+        handover: null,
+        distribution: [],
+      },
+      { pickup: "https://signed.example/photo-1?token=fake", handover: null, distribution: [] },
+      { pickup: null, handover: null, distribution: ["https://signed.example/photo-2?token=fake"] },
       { pickup: 5, handover: null, distribution: [] },
       { pickup: null, handover: null, distribution: "none" },
       { pickup: null, handover: null, distribution: [], key: "handover/x.jpg" },
@@ -476,11 +513,20 @@ describe("buildJourney", () => {
     expect(steps[0].title).toBe("SOMETHING_NEW");
   });
 
-  it("shows photos on the done Picked up, Delivered and Distributed steps only", () => {
+  it("shows photos with upload captions on the done Picked up, Delivered and Distributed steps only", () => {
     const photos: DonorDonationPhotos = {
-      pickup: "https://signed.example/pickup",
-      handover: "https://signed.example/handover",
-      distribution: ["https://signed.example/distribution-1", "https://signed.example/distribution-2"],
+      pickup: { url: "https://signed.example/pickup", uploadedAt: "2026-11-04T04:00:00.000Z" },
+      handover: { url: "https://signed.example/handover", uploadedAt: "2026-11-04T05:00:00.000Z" },
+      distribution: [
+        {
+          url: "https://signed.example/distribution-1",
+          uploadedAt: "2026-11-04T06:00:00.000Z",
+        },
+        {
+          url: "https://signed.example/distribution-2",
+          uploadedAt: "2026-11-04T07:00:00.000Z",
+        },
+      ],
     };
     const steps = buildJourney(
       makeReport({
@@ -495,12 +541,32 @@ describe("buildJourney", () => {
       UTC,
     );
 
-    expect(steps[3].images).toEqual([{ src: photos.pickup, label: "Pickup photo" }]);
-    expect(steps[4].images).toEqual([{ src: photos.handover, label: "Handover photo" }]);
+    expect(steps[3].images).toEqual([
+      {
+        src: photos.pickup?.url,
+        label: "Pickup photo",
+        caption: "4 Nov 2026, 4:00 AM",
+      },
+    ]);
+    expect(steps[4].images).toEqual([
+      {
+        src: photos.handover?.url,
+        label: "Handover photo",
+        caption: "4 Nov 2026, 5:00 AM",
+      },
+    ]);
     expect(steps[5]).not.toHaveProperty("images");
-    expect(distributionImages(photos)).toEqual([
-      { src: photos.distribution[0], label: "Distribution photo 1" },
-      { src: photos.distribution[1], label: "Distribution photo 2" },
+    expect(distributionImages(photos, UTC)).toEqual([
+      {
+        src: photos.distribution[0].url,
+        label: "Distribution photo 1",
+        caption: "4 Nov 2026, 6:00 AM",
+      },
+      {
+        src: photos.distribution[1].url,
+        label: "Distribution photo 2",
+        caption: "4 Nov 2026, 7:00 AM",
+      },
     ]);
     // The steps before pickup have no photos and keep no images key.
     for (const step of [steps[0], steps[1], steps[2]]) {
@@ -508,11 +574,85 @@ describe("buildJourney", () => {
     }
   });
 
+  it("formats upload captions in the step time zone", () => {
+    const photos: DonorDonationPhotos = {
+      pickup: { url: "https://signed.example/pickup", uploadedAt: "2026-11-04T04:00:00.000Z" },
+      handover: { url: "https://signed.example/handover", uploadedAt: "2026-11-04T05:30:00.000Z" },
+      distribution: [
+        {
+          url: "https://signed.example/distribution-1",
+          uploadedAt: "2026-11-04T06:15:00.000Z",
+        },
+      ],
+    };
+    const steps = buildJourney(
+      makeReport({
+        timeline: [
+          entry("PICKED_UP", "2026-11-04T04:00:00.000Z"),
+          entry("DELIVERED", "2026-11-04T05:30:00.000Z"),
+        ],
+        entries: [{}],
+      }),
+      photos,
+      MANILA,
+    );
+
+    expect(steps[3].images).toEqual([
+      {
+        src: photos.pickup?.url,
+        label: "Pickup photo",
+        caption: "4 Nov 2026, 12:00 PM",
+      },
+    ]);
+    expect(steps[4].images).toEqual([
+      {
+        src: photos.handover?.url,
+        label: "Handover photo",
+        caption: "4 Nov 2026, 1:30 PM",
+      },
+    ]);
+    expect(distributionImages(photos, MANILA)).toEqual([
+      {
+        src: photos.distribution[0].url,
+        label: "Distribution photo 1",
+        caption: "4 Nov 2026, 2:15 PM",
+      },
+    ]);
+  });
+
+  it("adds no caption key when an upload time cannot be read", () => {
+    const photos: DonorDonationPhotos = {
+      pickup: { url: "https://signed.example/pickup", uploadedAt: "not-a-date" },
+      handover: { url: "https://signed.example/handover", uploadedAt: "not-a-date" },
+      distribution: [{ url: "https://signed.example/distribution-1", uploadedAt: "not-a-date" }],
+    };
+    const steps = buildJourney(
+      makeReport({
+        timeline: [
+          entry("PICKED_UP", "2026-11-04T04:00:00.000Z"),
+          entry("DELIVERED", "2026-11-04T05:00:00.000Z"),
+        ],
+        entries: [{}],
+      }),
+      photos,
+      MANILA,
+    );
+
+    expect(steps[3].images?.[0]).not.toHaveProperty("caption");
+    expect(steps[4].images?.[0]).not.toHaveProperty("caption");
+    expect(distributionImages(photos, MANILA)[0]).not.toHaveProperty("caption");
+  });
+
   it("does not show a photo on a pending step", () => {
     const photos: DonorDonationPhotos = {
-      pickup: "https://signed.example/pickup",
-      handover: "https://signed.example/handover",
-      distribution: ["https://signed.example/distribution-1"],
+      pickup: { url: "https://signed.example/pickup", uploadedAt: "2026-11-04T04:00:00.000Z" },
+      handover: { url: "https://signed.example/handover", uploadedAt: "2026-11-04T05:00:00.000Z" },
+      distribution: [
+        {
+          url: "https://signed.example/distribution-1",
+          uploadedAt: "2026-11-04T06:00:00.000Z",
+        },
+      ],
     };
     const steps = buildJourney(
       makeReport({
@@ -524,7 +664,13 @@ describe("buildJourney", () => {
     );
 
     // Picked up is done, Delivered is still pending, Distributed is done.
-    expect(steps[3].images).toEqual([{ src: photos.pickup, label: "Pickup photo" }]);
+    expect(steps[3].images).toEqual([
+      {
+        src: photos.pickup?.url,
+        label: "Pickup photo",
+        caption: "4 Nov 2026, 4:00 AM",
+      },
+    ]);
     expect(steps[4]).not.toHaveProperty("images");
     expect(steps[5]).not.toHaveProperty("images");
   });
@@ -538,13 +684,24 @@ describe("buildJourney", () => {
         ],
         entries: [{}],
       }),
-      { pickup: null, handover: "https://signed.example/handover", distribution: [] },
+      {
+        pickup: null,
+        handover: {
+          url: "https://signed.example/handover",
+          uploadedAt: "2026-11-04T05:00:00.000Z",
+        },
+        distribution: [],
+      },
       UTC,
     );
 
     expect(steps[3]).not.toHaveProperty("images");
     expect(steps[4].images).toEqual([
-      { src: "https://signed.example/handover", label: "Handover photo" },
+      {
+        src: "https://signed.example/handover",
+        label: "Handover photo",
+        caption: "4 Nov 2026, 5:00 AM",
+      },
     ]);
     expect(steps[5]).not.toHaveProperty("images");
   });

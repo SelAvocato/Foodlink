@@ -158,22 +158,51 @@ function distributedDetail(report: TrackingReport): string {
   return `${count} ${entryWord}\n${distributed} of ${donated} ${portionWord} distributed`;
 }
 
+/** The upload time as the photo's caption; no caption key when it cannot be read. */
+function uploadedCaption(
+  uploadedAt: string,
+  timeZone?: string,
+): { caption?: string } {
+  const formatted = formatDateTime(uploadedAt, timeZone);
+  return formatted === null ? {} : { caption: formatted };
+}
+
 /** Photos shown under a done step, keyed by the step's status. Pending steps get none. */
-function imagesForStep(status: DonationStatus, photos: DonorDonationPhotos): TimelineImage[] {
+function imagesForStep(
+  status: DonationStatus,
+  photos: DonorDonationPhotos,
+  timeZone?: string,
+): TimelineImage[] {
   if (status === DonationStatus.PICKED_UP && photos.pickup !== null) {
-    return [{ src: photos.pickup, label: "Pickup photo" }];
+    return [
+      {
+        src: photos.pickup.url,
+        label: "Pickup photo",
+        ...uploadedCaption(photos.pickup.uploadedAt, timeZone),
+      },
+    ];
   }
   if (status === DonationStatus.DELIVERED && photos.handover !== null) {
-    return [{ src: photos.handover, label: "Handover photo" }];
+    return [
+      {
+        src: photos.handover.url,
+        label: "Handover photo",
+        ...uploadedCaption(photos.handover.uploadedAt, timeZone),
+      },
+    ];
   }
   return [];
 }
 
 /** Distribution photos numbered by their position in the signed list. */
-export function distributionImages(photos: DonorDonationPhotos): TimelineImage[] {
-  return photos.distribution.map((src, index) => ({
-    src,
+export function distributionImages(
+  photos: DonorDonationPhotos,
+  timeZone?: string,
+): TimelineImage[] {
+  return photos.distribution.map((photo, index) => ({
+    src: photo.url,
     label: `Distribution photo ${index + 1}`,
+    ...uploadedCaption(photo.uploadedAt, timeZone),
   }));
 }
 
@@ -233,7 +262,7 @@ export function buildJourney(
       title: step.title,
       detail: detailWithTime(transition.at, timeZone, suffix),
       done: true,
-      ...withImages(imagesForStep(step.status, photos)),
+      ...withImages(imagesForStep(step.status, photos, timeZone)),
     });
   }
 

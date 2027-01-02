@@ -278,7 +278,7 @@ export function TrackingScreen({ id }: { id: string }) {
         pickup={{ windowText, address, countdown: pickupCountdown(pickupEnd, now) }}
         volunteerLines={ended && report.volunteer === null ? null : volunteerText(report.volunteer)}
         foodLines={foodSafetyLines(report, TIME_ZONE)}
-        food={{ mode, went, photos: distributionImages(photos) }}
+        food={{ mode, went, photos: distributionImages(photos, TIME_ZONE) }}
         actions={{ ...trackingActions(status), donateAgain: ended || status === "CLOSED" }}
         onShowQr={handleShowQr}
         onCancel={handleOpenCancel}

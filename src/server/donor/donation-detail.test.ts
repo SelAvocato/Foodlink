@@ -12,6 +12,10 @@ const PICKUP_KEY = "pickup/22222222-2222-4222-8222-222222222222.jpg";
 const HANDOVER_KEY = "handover/33333333-3333-4333-8333-333333333333.jpg";
 const DISTRIBUTION_KEY_1 = "handover/44444444-4444-4444-8444-444444444444.jpg";
 const DISTRIBUTION_KEY_2 = "handover/55555555-5555-4555-8555-555555555555.jpg";
+const PICKUP_AT = new Date("2026-11-13T08:00:00.000Z");
+const HANDOVER_AT = new Date("2026-11-13T09:00:00.000Z");
+const DISTRIBUTION_AT_1 = new Date("2026-11-13T10:00:00.000Z");
+const DISTRIBUTION_AT_2 = new Date("2026-11-13T11:00:00.000Z");
 
 function emptyKeys(): DonationPhotoKeys {
   return { pickup: null, handover: null, distribution: [] };
@@ -273,9 +277,12 @@ describe("getDonorDonationDetail", () => {
     const storage = new FakeStorage();
     store.report = report();
     store.photoKeys = {
-      pickup: PICKUP_KEY,
-      handover: HANDOVER_KEY,
-      distribution: [DISTRIBUTION_KEY_1, DISTRIBUTION_KEY_2],
+      pickup: { key: PICKUP_KEY, uploadedAt: PICKUP_AT },
+      handover: { key: HANDOVER_KEY, uploadedAt: HANDOVER_AT },
+      distribution: [
+        { key: DISTRIBUTION_KEY_1, uploadedAt: DISTRIBUTION_AT_1 },
+        { key: DISTRIBUTION_KEY_2, uploadedAt: DISTRIBUTION_AT_2 },
+      ],
     };
 
     const result = await getDonorDonationDetail({ store, storage }, { donationId: DONATION_ID, donorId: DONOR_ID });
@@ -291,11 +298,23 @@ describe("getDonorDonationDetail", () => {
       ok: true,
       report: report(),
       photos: {
-        pickup: "https://signed.example/photo/1?token=fake",
-        handover: "https://signed.example/photo/2?token=fake",
+        pickup: {
+          url: "https://signed.example/photo/1?token=fake",
+          uploadedAt: PICKUP_AT.toISOString(),
+        },
+        handover: {
+          url: "https://signed.example/photo/2?token=fake",
+          uploadedAt: HANDOVER_AT.toISOString(),
+        },
         distribution: [
-          "https://signed.example/photo/3?token=fake",
-          "https://signed.example/photo/4?token=fake",
+          {
+            url: "https://signed.example/photo/3?token=fake",
+            uploadedAt: DISTRIBUTION_AT_1.toISOString(),
+          },
+          {
+            url: "https://signed.example/photo/4?token=fake",
+            uploadedAt: DISTRIBUTION_AT_2.toISOString(),
+          },
         ],
       },
     });
@@ -321,9 +340,12 @@ describe("getDonorDonationDetail", () => {
     const storage = new FakeStorage();
     store.report = report();
     store.photoKeys = {
-      pickup: PICKUP_KEY,
-      handover: HANDOVER_KEY,
-      distribution: [DISTRIBUTION_KEY_1, DISTRIBUTION_KEY_2],
+      pickup: { key: PICKUP_KEY, uploadedAt: PICKUP_AT },
+      handover: { key: HANDOVER_KEY, uploadedAt: HANDOVER_AT },
+      distribution: [
+        { key: DISTRIBUTION_KEY_1, uploadedAt: DISTRIBUTION_AT_1 },
+        { key: DISTRIBUTION_KEY_2, uploadedAt: DISTRIBUTION_AT_2 },
+      ],
     };
     storage.failKeys = new Set([PICKUP_KEY, DISTRIBUTION_KEY_2]);
     const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
@@ -339,8 +361,16 @@ describe("getDonorDonationDetail", () => {
         report: report(),
         photos: {
           pickup: null,
-          handover: "https://signed.example/photo/2?token=fake",
-          distribution: ["https://signed.example/photo/3?token=fake"],
+          handover: {
+            url: "https://signed.example/photo/2?token=fake",
+            uploadedAt: HANDOVER_AT.toISOString(),
+          },
+          distribution: [
+            {
+              url: "https://signed.example/photo/3?token=fake",
+              uploadedAt: DISTRIBUTION_AT_1.toISOString(),
+            },
+          ],
         },
       });
       // One log line per failed key, with the donation id and no key or message.
@@ -360,9 +390,12 @@ describe("getDonorDonationDetail", () => {
     const storage = new FakeStorage();
     store.report = report();
     store.photoKeys = {
-      pickup: PICKUP_KEY,
-      handover: HANDOVER_KEY,
-      distribution: [DISTRIBUTION_KEY_1, DISTRIBUTION_KEY_2],
+      pickup: { key: PICKUP_KEY, uploadedAt: PICKUP_AT },
+      handover: { key: HANDOVER_KEY, uploadedAt: HANDOVER_AT },
+      distribution: [
+        { key: DISTRIBUTION_KEY_1, uploadedAt: DISTRIBUTION_AT_1 },
+        { key: DISTRIBUTION_KEY_2, uploadedAt: DISTRIBUTION_AT_2 },
+      ],
     };
     storage.hangKeys = new Set([PICKUP_KEY]);
     const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
@@ -380,10 +413,19 @@ describe("getDonorDonationDetail", () => {
         report: report(),
         photos: {
           pickup: null,
-          handover: "https://signed.example/photo/2?token=fake",
+          handover: {
+            url: "https://signed.example/photo/2?token=fake",
+            uploadedAt: HANDOVER_AT.toISOString(),
+          },
           distribution: [
-            "https://signed.example/photo/3?token=fake",
-            "https://signed.example/photo/4?token=fake",
+            {
+              url: "https://signed.example/photo/3?token=fake",
+              uploadedAt: DISTRIBUTION_AT_1.toISOString(),
+            },
+            {
+              url: "https://signed.example/photo/4?token=fake",
+              uploadedAt: DISTRIBUTION_AT_2.toISOString(),
+            },
           ],
         },
       });
@@ -405,9 +447,9 @@ describe("getDonorDonationDetail", () => {
     const storage = new FakeStorage();
     store.report = report();
     store.photoKeys = {
-      pickup: PICKUP_KEY,
-      handover: HANDOVER_KEY,
-      distribution: [DISTRIBUTION_KEY_1],
+      pickup: { key: PICKUP_KEY, uploadedAt: PICKUP_AT },
+      handover: { key: HANDOVER_KEY, uploadedAt: HANDOVER_AT },
+      distribution: [{ key: DISTRIBUTION_KEY_1, uploadedAt: DISTRIBUTION_AT_1 }],
     };
 
     try {
@@ -428,9 +470,12 @@ describe("getDonorDonationDetail", () => {
     const storage = new FakeStorage();
     store.report = report();
     store.photoKeys = {
-      pickup: PICKUP_KEY,
-      handover: HANDOVER_KEY,
-      distribution: [DISTRIBUTION_KEY_1, DISTRIBUTION_KEY_2],
+      pickup: { key: PICKUP_KEY, uploadedAt: PICKUP_AT },
+      handover: { key: HANDOVER_KEY, uploadedAt: HANDOVER_AT },
+      distribution: [
+        { key: DISTRIBUTION_KEY_1, uploadedAt: DISTRIBUTION_AT_1 },
+        { key: DISTRIBUTION_KEY_2, uploadedAt: DISTRIBUTION_AT_2 },
+      ],
     };
 
     const result = await getDonorDonationDetail({ store, storage }, { donationId: DONATION_ID, donorId: DONOR_ID });

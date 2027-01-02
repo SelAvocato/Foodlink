@@ -27,14 +27,24 @@ export const donorDonationReportSchema = z.looseObject({
 export type DonorDonationReport = z.infer<typeof donorDonationReportSchema>;
 
 /**
- * The donation's stored photos as the tracking screen sees them: short-lived signed
- * URLs only, never a storage key or an image id. The journey shows each one under
- * its step (Pickup photo, Handover photo, Distribution photos).
+ * One stored photo as the tracking screen sees it: a short-lived signed URL and
+ * when it was uploaded, never a storage key or an image id.
+ */
+export const donorDonationPhotoSchema = z.strictObject({
+  url: z.string(),
+  uploadedAt: z.iso.datetime(),
+});
+
+export type DonorDonationPhoto = z.infer<typeof donorDonationPhotoSchema>;
+
+/**
+ * The donation's stored photos, shown under their steps (Pickup photo, Handover
+ * photo, Distribution photos).
  */
 export const donorDonationPhotosSchema = z.strictObject({
-  pickup: z.string().nullable(),
-  handover: z.string().nullable(),
-  distribution: z.array(z.string()),
+  pickup: donorDonationPhotoSchema.nullable(),
+  handover: donorDonationPhotoSchema.nullable(),
+  distribution: z.array(donorDonationPhotoSchema),
 });
 
 export type DonorDonationPhotos = z.infer<typeof donorDonationPhotosSchema>;
