@@ -3,7 +3,7 @@
 Living notes for teammates and AI tools. Read this before making changes.
 Keep it short. When a PR changes a decision, a rule or a gotcha below, update this file in the same PR.
 
-Last updated: 2027-01-01
+Last updated: 2027-01-02
 
 ## 1. What FoodLink is
 
@@ -329,6 +329,7 @@ Before opening a PR: lint, typecheck, test and build must pass locally.
 | Jan 1 | Divider lines on the workspace shells (branch feat/shell-dividers), so the top bar and sidebar stay separate from white pages. Heads-up for the owners of the admin, volunteer and organization pages: their shell files changed. Donor and organization got both lines; admin got the top bar line (its sidebar had one); volunteer got the phone header line (desktop had one). Decision: Braylle. |
 | Jan 1 | The donor My donations tabs (donations-view.tsx only; branch feat/donations-pill-tabs) are pill buttons, replacing the underline tabs and solid count badge of the Dec 19 layout. The selected pill is solid primary, the others are outlined, and the count is a plain number. The visible pill is 32 px inside a 44 px tap area, and its fully rounded shape is a recorded exception to the 8 px radius rule. The row scrolls sideways with a hidden scrollbar and a 48 px fade on the right. The header gaps under the title and subtitle are removed. Decision: Braylle. |
 | Jan 1 | The white Donate food button on the green band is now one shared component, src/components/shared/donate-food-button.tsx (DonateFoodButton, no props; branch refactor/donate-food-button), used by the donor overview and My donations, with no visible change. The Achievements and overview empty-state buttons stay separate because they look different. Decision: Braylle. |
+| Jan 2 | The donor tracking page (branch feat/food-went-card) has the shared green band, including its loading and failure states. Once delivered, Where your food went has a solid green top with people served (an exception to the team look rules) and counts with icons. ProblemCard takes an optional headingLevel (default h1); tracking uses h2 so the band holds the only h1. Photo timestamps are not included. Decision: Braylle. |
 
 ## 10. Open questions
 
